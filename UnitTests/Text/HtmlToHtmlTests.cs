@@ -421,6 +421,24 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert (result), Is.EqualTo (result), "converted again");
 		}
 
+		[TestCase ("dt", "dd")]
+		[TestCase ("dd", "dt")]
+		[TestCase ("li", "li")]
+		public void TestNoScriptUnwrapBetweenListItems (string first, string next)
+		{
+			const string blocks = "<div><div><div><div><div><div><p>";
+			var input = $"<a><{first}><noscript><{next}>{blocks}</a><p>";
+			var expected = $"<a><{first}><{next}>{blocks}</a></a><p>";
+			var converter = new HtmlToHtml ();
+
+			var result = converter.Convert (input);
+			Assert.That (result, Is.EqualTo (expected));
+			Assert.That (converter.Convert (result), Is.EqualTo (result), "converted again");
+
+			converter.NoScriptHandling = HtmlNoScriptHandling.ScriptingDisabled;
+			Assert.That (converter.Convert (input), Is.EqualTo (input), "wrapper retained");
+		}
+
 		[Test]
 		public void TestNoScriptUnwrapClosesAnchorAfterSevenBlocks ()
 		{

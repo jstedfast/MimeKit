@@ -487,9 +487,12 @@ namespace MimeKit.Text {
 			return id >= HtmlTagId.H1 && id <= HtmlTagId.H6;
 		}
 
-		static ElementFlags GetHtmlFlags (HtmlTagId id, string name)
+		ElementFlags GetHtmlFlags (HtmlTagId id, string name)
 		{
 			switch (id) {
+			case HtmlTagId.NoScript:
+				// An omitted wrapper cannot prevent a new li, dd or dt from closing the previous item.
+				return UnwrapNoScript ? ElementFlags.Special : ElementFlags.Special | ElementFlags.ListItemStop;
 			case HtmlTagId.Applet:
 			case HtmlTagId.Caption:
 			case HtmlTagId.Marquee:
@@ -557,7 +560,6 @@ namespace MimeKit.Text {
 			case HtmlTagId.Nav:
 			case HtmlTagId.NoEmbed:
 			case HtmlTagId.NoFrames:
-			case HtmlTagId.NoScript:
 			case HtmlTagId.Param:
 			case HtmlTagId.PlainText:
 			case HtmlTagId.Pre:
@@ -911,8 +913,8 @@ namespace MimeKit.Text {
 
 		void CloseListItem (int item)
 		{
-			// Walk the stack from the current node: if an item is found before a special element other than
-			// address, div or p, close it.
+			// A special element between the two items blocks implicit closure, except for address, div, p
+			// and an unwrapped noscript.
 			if (item >= 0 && item >= stack.TopListItemStop)
 				PopThrough (item);
 		}
