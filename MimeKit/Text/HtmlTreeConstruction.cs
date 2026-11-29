@@ -482,11 +482,6 @@ namespace MimeKit.Text {
 
 		#region Element classification
 
-		static bool IsHeading (HtmlTagId id)
-		{
-			return id >= HtmlTagId.H1 && id <= HtmlTagId.H6;
-		}
-
 		ElementFlags GetHtmlFlags (HtmlTagId id, string name)
 		{
 			switch (id) {
@@ -1024,8 +1019,15 @@ namespace MimeKit.Text {
 			case HtmlTagId.H4: case HtmlTagId.H5: case HtmlTagId.H6:
 				ClosePInButtonScope ();
 
-				if (stack.Count > 0 && stack[stack.Count - 1].Namespace == HtmlNamespace.Html && IsHeading (stack[stack.Count - 1].Id))
-					PopThrough (stack.Top);
+				// Unwrapped noscript elements are absent between adjacent headings in the output.
+				// Consecutive wrappers occupy one stack entry.
+				index = stack.Top;
+
+				if (UnwrapNoScript && stack.IsTopHtml (HtmlTagId.NoScript))
+					index--;
+
+				if (index >= 0 && index == stack.TopHeading)
+					PopThrough (index);
 
 				PushHtml (tag);
 				return;

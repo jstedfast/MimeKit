@@ -439,6 +439,23 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert (input), Is.EqualTo (input), "wrapper retained");
 		}
 
+		[TestCase ("<noscript>", "", "</a>")]
+		[TestCase ("<noscript><noscript>", "", "</a>")]
+		[TestCase ("<span><noscript>", "<span>", "")]
+		public void TestNoScriptUnwrapBetweenHeadings (string wrappers, string retained, string anchorEnd)
+		{
+			var input = $"<h1>{wrappers}<h2></h2><p><a></h1><p>";
+			var expected = $"<h1>{retained}<h2></h2><p><a></h1>{anchorEnd}<p>";
+			var converter = new HtmlToHtml ();
+
+			var result = converter.Convert (input);
+			Assert.That (result, Is.EqualTo (expected));
+			Assert.That (converter.Convert (result), Is.EqualTo (result), "converted again");
+
+			converter.NoScriptHandling = HtmlNoScriptHandling.ScriptingDisabled;
+			Assert.That (converter.Convert (input), Is.EqualTo (input), "wrapper retained");
+		}
+
 		[Test]
 		public void TestNoScriptUnwrapClosesAnchorAfterSevenBlocks ()
 		{
