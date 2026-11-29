@@ -360,7 +360,7 @@ namespace MimeKit {
 			return IdnMapping.Decode (addrspec, domainIndex);
 		}
 
-		static string EncodeAddrspec (string addrspec, int at)
+		internal static string EncodeAddrspec (string addrspec, int at)
 		{
 			if (at == -1 || addrspec[at + 1] == '[' || !ParseUtils.IsInternational (addrspec, at + 1))
 				return addrspec;

@@ -597,6 +597,7 @@ namespace UnitTests.Cryptography {
 		}
 
 		[TestCase ("addr=alice; keydata=YQ==")]
+		[TestCase ("addr=alice@example\u3002; keydata=YQ==")]
 		[TestCase ("addr=a@b; _note=\"unterminated; keydata=YQ==")]
 		[TestCase ("addr=a@b; prefer-encrypt=unknown; PREFER-ENCRYPT=mutual; keydata=YQ==")]
 		[TestCase ("addr=a@b; keydata=YQ==;")]

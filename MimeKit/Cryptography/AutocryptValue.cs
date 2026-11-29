@@ -46,6 +46,15 @@ namespace MimeKit.Cryptography {
 			Preference = preference;
 		}
 
+		static bool IsExactAddrspec (string address, out int at)
+		{
+			var bytes = CharsetUtils.UTF8.GetBytes (address);
+			int index = 0;
+
+			return InternetAddress.TryParseAddrspec (bytes, ref index, bytes.Length, default, RfcComplianceMode.Strict, false, out var parsed, out at) &&
+				index == bytes.Length && at > 0 && parsed == address;
+		}
+
 		internal static bool TryCanonicalize (string address, [NotNullWhen (true)] out string? canonical)
 		{
 			canonical = null;
@@ -59,15 +68,16 @@ namespace MimeKit.Cryptography {
 			}
 
 			try {
-				var bytes = CharsetUtils.UTF8.GetBytes (address);
-				int index = 0;
-
-				if (!InternetAddress.TryParseAddrspec (bytes, ref index, bytes.Length, default, RfcComplianceMode.Strict, false, out var parsed, out int at) ||
-				    index != bytes.Length || at <= 0 || parsed != address)
+				if (!IsExactAddrspec (address, out int at))
 					return false;
 
-				// Autocrypt compares local parts case-insensitively and uses ASCII labels for internationalized domains.
-				canonical = MailboxAddress.EncodeAddrspec (parsed).ToLowerInvariant ();
+				var encoded = MailboxAddress.EncodeAddrspec (address, at);
+
+				// IDN mapping can introduce a trailing dot that the addr-spec parser would strip.
+				if (encoded != address && !IsExactAddrspec (encoded, out _))
+					return false;
+
+				canonical = encoded.ToLowerInvariant ();
 
 				return true;
 			} catch (ArgumentException) {
