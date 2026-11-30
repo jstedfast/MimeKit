@@ -100,7 +100,12 @@ namespace UnitTests.Text {
 		[TestCase ("(news:comp.lang.c++.moderated)", "news:comp.lang.c++.moderated", "")]
 		[TestCase ("news:test-1.group_2..next", "news:test-1.group_2", "")]
 		[TestCase ("news://server.example/comp.lang.c", "news://server.example/comp.lang.c", "")]
-		[TestCase ("news:id.part@example.org", "id.part@example.org", "mailto:")]
+		[TestCase ("news:message-id@example.org", "news:message-id@example.org", "")]
+		[TestCase ("(NEWS:ID.part+1@Example.ORG).", "NEWS:ID.part+1@Example.ORG", "")]
+		[TestCase ("news:$part%2F42@server", "news:$part%2F42@server", "")]
+		[TestCase ("news:id@", null, null)]
+		[TestCase ("news:@example.org", null, null)]
+		[TestCase ("news:id@.example.org", null, null)]
 		[TestCase ("ftps://", null, null)]
 		[TestCase ("news:", null, null)]
 		[TestCase ("news:.group", null, null)]
@@ -327,6 +332,9 @@ namespace UnitTests.Text {
 
 		public static IEnumerable<TestCaseData> UrlRenderingCases {
 			get {
+				yield return new TestCaseData (
+					"See <news:message-id@example.org>.",
+					"See &lt;<a href=\"news:message-id@example.org\">news:message-id@example.org</a>&gt;.");
 				yield return new TestCaseData (
 					"(news:comp.lang.c++) or FTPS://files.example/pub.",
 					"(<a href=\"news:comp.lang.c++\">news:comp.lang.c++</a>) or " +

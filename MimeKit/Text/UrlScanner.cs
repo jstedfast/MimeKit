@@ -218,7 +218,7 @@ namespace MimeKit.Text {
 				getEndIndex = GetFileEndIndex;
 				break;
 			case UrlPatternType.News:
-				getEndIndex = GetNewsGroupEndIndex;
+				getEndIndex = GetNewsEndIndex;
 				break;
 			default:
 				getEndIndex = GetWebEndIndex;
@@ -872,9 +872,61 @@ namespace MimeKit.Text {
 			return IsLetterOrDigit (c) || c == '+' || c == '-' || c == '_';
 		}
 
-		static bool GetNewsGroupEndIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		static int ScanNewsIdDotAtom (char[] text, int index, int endIndex)
+		{
+			bool needAtomChar = true;
+			int atomEnd = index;
+
+			while (index < endIndex) {
+				char c = text[index++];
+
+				if (c == '%') {
+					if (endIndex - index < 2 || !IsHexDigit (text[index]) || !IsHexDigit (text[index + 1]))
+						break;
+
+					c = (char) ((Uri.FromHex (text[index]) << 4) | Uri.FromHex (text[index + 1]));
+					index += 2;
+
+					if (c != '.' && (c >= 128 || !IsAtom (c)))
+						break;
+				} else if (!IsNewsGroupChar (c) && ".$!&'*=~".IndexOf (c) == -1) {
+					break;
+				}
+
+				if (c == '.') {
+					if (needAtomChar)
+						break;
+
+					// Don't include a trailing dot or cross an empty component.
+					needAtomChar = true;
+				} else {
+					needAtomChar = false;
+					atomEnd = index;
+				}
+			}
+
+			return atomEnd;
+		}
+
+		static bool GetNewsEndIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
 		{
 			int index = matchIndex + match.Pattern.Length;
+
+			// RFC 5538: a literal '@' distinguishes an article from a newsgroup.
+			int at = ScanNewsIdDotAtom (text, index, endIndex);
+
+			if (at > index && at < endIndex && text[at] == '@') {
+				int right = at + 1;
+				int end = ScanNewsIdDotAtom (text, right, endIndex);
+
+				TrimTrailingPunctuation (text, right, ref end);
+
+				if (end == right || (end < endIndex && text[end] == '@'))
+					return false;
+
+				match.EndIndex = end;
+				return true;
+			}
 
 			if (index == endIndex || !IsNewsGroupChar (text[index]))
 				return false;
@@ -888,10 +940,6 @@ namespace MimeKit.Text {
 
 				index++;
 			} while (true);
-
-			// A news message-id is not a newsgroup; don't link just its local part.
-			if (index < endIndex && text[index] == '@')
-				return false;
 
 			match.EndIndex = index;
 			return true;
