@@ -28,6 +28,59 @@ using System;
 
 namespace MimeKit.Cryptography {
 	/// <summary>
+	/// The outcome of the local cryptographic checks of a DKIM signature.
+	/// </summary>
+	/// <remarks>
+	/// This is diagnostic information, not an authentication decision.
+	/// </remarks>
+	public enum DkimCryptographicValidity
+	{
+		/// <summary>
+		/// The checks were skipped or could not establish validity.
+		/// </summary>
+		NotVerified,
+
+		/// <summary>
+		/// Both the body hash and header signature were verified.
+		/// </summary>
+		Valid,
+
+		/// <summary>
+		/// The body hash or header signature did not match.
+		/// </summary>
+		Invalid
+	}
+
+	/// <summary>
+	/// The extent of the canonicalized body selected by a DKIM signature.
+	/// </summary>
+	/// <remarks>
+	/// Coverage describes the current message, not whether its signature is authentic.
+	/// </remarks>
+	public enum DkimBodyCoverage
+	{
+		/// <summary>
+		/// The body was not measured or the length tag was unusable.
+		/// </summary>
+		Unknown,
+
+		/// <summary>
+		/// The signature selects the entire canonicalized body.
+		/// </summary>
+		Full,
+
+		/// <summary>
+		/// The signature selects a prefix shorter than the canonicalized body.
+		/// </summary>
+		Partial,
+
+		/// <summary>
+		/// The length tag claims more octets than the canonicalized body contains.
+		/// </summary>
+		LengthExceedsBody
+	}
+
+	/// <summary>
 	/// The result of verifying a DKIM-Signature header.
 	/// </summary>
 	/// <remarks>
@@ -49,7 +102,8 @@ namespace MimeKit.Cryptography {
 		/// </summary>
 		/// <remarks>
 		/// <para>Creates a new <see cref="DkimSignatureValidationResult"/> for a DKIM-Signature that was verified by
-		/// some other means, such as an upstream MTA that recorded its results in an Authentication-Results header.</para>
+		/// some other means, such as an upstream MTA that recorded its results in an Authentication-Results header.
+		/// This does not parse the optional header or establish timestamps, body coverage or cryptographic validity.</para>
 		/// <para>This is useful for passing DKIM results to
 		/// <see cref="DmarcVerifier.Verify(MimeMessage, System.Collections.Generic.IEnumerable{DkimSignatureValidationResult}, SpfCheckResult, System.Threading.CancellationToken)"/>.</para>
 		/// </remarks>
@@ -101,6 +155,92 @@ namespace MimeKit.Cryptography {
 		/// </remarks>
 		/// <value>The verification status.</value>
 		public DkimSignatureStatus Status {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get the outcome of local cryptographic verification.
+		/// </summary>
+		/// <remarks>
+		/// A valid signature may still be expired. Use <see cref="Status"/> for authentication,
+		/// including Authentication-Results and DMARC.
+		/// </remarks>
+		/// <value>The verification outcome, or <see cref="DkimCryptographicValidity.NotVerified"/> if not established.</value>
+		public DkimCryptographicValidity CryptographicValidity {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get the signature creation time in UTC.
+		/// </summary>
+		/// <remarks>
+		/// Gets the time claimed by the <c>t=</c> tag, independently of signature validity.
+		/// </remarks>
+		/// <value>The creation time, or <see langword="null"/> if absent, malformed, out of range or unavailable.</value>
+		public DateTimeOffset? CreationTimestamp {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get the signature expiration time in UTC.
+		/// </summary>
+		/// <remarks>
+		/// Gets the time claimed by the <c>x=</c> tag. An expiration that does not follow a known
+		/// creation time is not reported as a valid expiration.
+		/// </remarks>
+		/// <value>The expiration time, or <see langword="null"/> if absent, malformed, out of range or unavailable.</value>
+		public DateTimeOffset? ExpirationTimestamp {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get whether the signature had expired at verification time.
+		/// </summary>
+		/// <remarks>
+		/// Compares the expiration with the verification time in whole UTC seconds.
+		/// This value does not change as time passes.
+		/// </remarks>
+		/// <value><see langword="true"/> if expired; <see langword="false"/> if unexpired or no expiration
+		/// was specified; <see langword="null"/> if the expiration could not be determined.</value>
+		public bool? IsExpired {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get the signed body length limit.
+		/// </summary>
+		/// <remarks>
+		/// Gets the <c>l=</c> tag in canonicalized octets, not the number of characters or decoded bytes.
+		/// </remarks>
+		/// <value>The limit, or <see langword="null"/> if absent, malformed, outside the supported
+		/// 32-bit range or unavailable.</value>
+		public int? BodyLengthLimit {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get the length of the entire canonicalized message body.
+		/// </summary>
+		/// <remarks>
+		/// Includes canonicalized octets beyond the signed prefix. This measurement is available
+		/// after body hashing completes, even if a subsequent check fails.
+		/// </remarks>
+		/// <value>The length in octets, or <see langword="null"/> if not measured.</value>
+		public long? CanonicalizedBodyLength {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get the extent of the body selected by the signature.
+		/// </summary>
+		/// <remarks>
+		/// A limit equal to the canonicalized length covers the entire body. A larger limit violates
+		/// <a href="https://www.rfc-editor.org/rfc/rfc6376#section-3.5">RFC 6376, Section 3.5</a>.
+		/// The verifier reports <see cref="DkimSignatureStatus.PermError"/> and leaves cryptographic
+		/// validity <see cref="DkimCryptographicValidity.NotVerified"/> without comparing the body hash.
+		/// </remarks>
+		/// <value>The measured coverage, or <see cref="DkimBodyCoverage.Unknown"/> if not established.</value>
+		public DkimBodyCoverage BodyCoverage {
 			get; internal set;
 		}
 

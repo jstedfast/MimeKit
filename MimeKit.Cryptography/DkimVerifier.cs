@@ -64,6 +64,22 @@ namespace MimeKit.Cryptography {
 		}
 
 		/// <summary>
+		/// Get or set whether to perform cryptographic checks on expired signatures.
+		/// </summary>
+		/// <remarks>
+		/// <para>By default, an expired signature is rejected before hashing the body or looking up the key.
+		/// Enabling this option can therefore incur additional work and DNS queries.</para>
+		/// <para>If both checks succeed, the cryptographic validity is reported as valid, but the
+		/// authentication status remains <see cref="DkimSignatureStatus.PermError"/> with reason
+		/// <c>signature expired</c>. If another check fails, its usual status, reason and exception
+		/// are reported instead. Algorithm and key policies are unchanged.</para>
+		/// </remarks>
+		/// <value><see langword="true"/> to check expired signatures; otherwise, <see langword="false"/>.</value>
+		public bool VerifyExpiredSignatures {
+			get; set;
+		}
+
+		/// <summary>
 		/// Get or set the maximum number of DKIM-Signature headers to verify per message.
 		/// </summary>
 		/// <remarks>
@@ -167,12 +183,97 @@ namespace MimeKit.Cryptography {
 			result.Reason = reason;
 		}
 
-		DkimSignatureInfo? PrepareVerification (FormatOptions options, MimeMessage message, DkimSignatureValidationResult result)
+		struct NumericTag
+		{
+			public long? Value;
+			bool seen;
+
+			public void Read (ReadOnlySpan<char> digits, int maxDigits)
+			{
+				Value = null;
+
+				if (seen)
+					return;
+
+				seen = true;
+				if (digits.IsEmpty || digits.Length > maxDigits)
+					return;
+
+				long number = 0;
+
+				foreach (char c in digits) {
+					int digit = c - '0';
+
+					if ((uint) digit > 9 || number > (long.MaxValue - digit) / 10)
+						return;
+
+					number = number * 10 + digit;
+				}
+
+				Value = number;
+			}
+
+			public readonly DateTimeOffset? ToTimestamp ()
+			{
+				if (Value.HasValue && Value.Value <= DateTimeOffset.MaxValue.ToUnixTimeSeconds ())
+					return DateTimeOffset.FromUnixTimeSeconds (Value.Value);
+
+				return null;
+			}
+		}
+
+		// The verification parser removes whitespace even within tag values and stops at the
+		// first syntax error. Neither behavior should turn malformed or duplicate evidence into
+		// a timestamp or hide an independently usable tag elsewhere in the signature.
+		static void ReadDiagnostics (string signature, long now, DkimSignatureValidationResult result)
+		{
+			NumericTag creation = default, expiration = default, length = default;
+			var remaining = signature.AsSpan ();
+			var wsp = " \t".AsSpan ();
+
+			while (!remaining.IsEmpty) {
+				int end = remaining.IndexOf (';');
+				var tag = (end == -1 ? remaining : remaining.Slice (0, end)).Trim (wsp);
+				int equals = tag.IndexOf ('=');
+
+				if (equals != -1 && tag.Slice (0, equals).TrimEnd (wsp).Length == 1) {
+					var digits = tag.Slice (equals + 1).TrimStart (wsp);
+
+					switch (tag[0]) {
+					case 't': creation.Read (digits, 12); break;
+					case 'x': expiration.Read (digits, 12); break;
+					case 'l': length.Read (digits, 76); break;
+					}
+				}
+
+				if (end == -1)
+					break;
+
+				remaining = remaining.Slice (end + 1);
+			}
+
+			result.CreationTimestamp = creation.ToTimestamp ();
+
+			if (!creation.Value.HasValue || expiration.Value > creation.Value)
+				result.ExpirationTimestamp = expiration.ToTimestamp ();
+
+			if (result.ExpirationTimestamp.HasValue)
+				result.IsExpired = expiration.Value < now;
+
+			if (length.Value <= int.MaxValue)
+				result.BodyLengthLimit = (int?) length.Value;
+		}
+
+		DkimSignatureInfo? PrepareVerification (FormatOptions options, MimeMessage message, DkimSignatureValidationResult result, long now)
 		{
 			var dkimSignature = result.Header!;
 
 			try {
-				var parameters = ParseParameterTags (dkimSignature.Id, dkimSignature.Value);
+				var value = dkimSignature.Value;
+
+				ReadDiagnostics (value, now, result);
+
+				var parameters = ParseParameterTags (dkimSignature.Id, value);
 				DkimCanonicalizationAlgorithm headerAlgorithm, bodyAlgorithm;
 				DkimSignatureAlgorithm signatureAlgorithm;
 				string d, s, q, bh, b;
@@ -192,6 +293,9 @@ namespace MimeKit.Cryptography {
 				result.Selector = selector;
 				result.Domain = domain;
 
+				if (!parameters.ContainsKey ("x"))
+					result.IsExpired = false;
+
 				ValidateDkimSignatureParameters (parameters, out signatureAlgorithm, out headerAlgorithm, out bodyAlgorithm,
 					out d, out s, out q, out headers, out bh, out b, out maxLength, out expiration);
 
@@ -202,16 +306,41 @@ namespace MimeKit.Cryptography {
 					return null;
 				}
 
-				if (expiration.HasValue && expiration.Value < DateTimeOffset.UtcNow.ToUnixTimeSeconds ()) {
-					SetResult (result, DkimSignatureStatus.PermError, "signature expired");
-					return null;
+				if (expiration < now) {
+					// Keep the legacy expiration decision even for numeric spellings tolerated by
+					// the verification parser. Only opt in to further checks for usable tags.
+					if (!VerifyExpiredSignatures || result.IsExpired != true ||
+						(parameters.ContainsKey ("t") && !result.CreationTimestamp.HasValue) ||
+						(maxLength >= 0 && !result.BodyLengthLimit.HasValue)) {
+						SetResult (result, DkimSignatureStatus.PermError, "signature expired");
+						return null;
+					}
 				}
 
 				options = options.Clone ();
 				options.NewLineFormat = NewLineFormat.Dos;
 
-				// first check the body hash (if that's invalid, then the entire signature is invalid)
-				if (!VerifyBodyHash (options, message, signatureAlgorithm, bodyAlgorithm, maxLength, bh)) {
+				var hash = message.HashBody (options, signatureAlgorithm, bodyAlgorithm, maxLength, out long canonicalizedLength);
+				result.CanonicalizedBodyLength = canonicalizedLength;
+
+				// RFC 6376, Section 3.5: l= MUST NOT exceed the canonicalized length, even if bh= matches.
+				if (maxLength > canonicalizedLength) {
+					if (result.BodyLengthLimit.HasValue)
+						result.BodyCoverage = DkimBodyCoverage.LengthExceedsBody;
+
+					SetResult (result, DkimSignatureStatus.PermError, "body length limit exceeds canonicalized body length");
+					return null;
+				}
+
+				if (maxLength == -1) {
+					result.BodyCoverage = DkimBodyCoverage.Full;
+				} else if (result.BodyLengthLimit.HasValue) {
+					result.BodyCoverage = maxLength == canonicalizedLength ? DkimBodyCoverage.Full : DkimBodyCoverage.Partial;
+				}
+
+				var bodyCheck = CheckBodyHash (hash, bh);
+				if (bodyCheck != DkimCryptographicValidity.Valid) {
+					result.CryptographicValidity = bodyCheck;
 					SetResult (result, DkimSignatureStatus.Fail, "body hash did not verify");
 					return null;
 				}
@@ -246,10 +375,17 @@ namespace MimeKit.Cryptography {
 			}
 
 			try {
-				if (VerifySignature (info.Options, message, info.Header, info.SignatureAlgorithm, key!, info.Headers!, info.HeaderAlgorithm, info.Signature))
-					SetResult (result, DkimSignatureStatus.Pass, null);
-				else
+				if (VerifySignature (info.Options, message, info.Header, info.SignatureAlgorithm, key!, info.Headers!, info.HeaderAlgorithm, info.Signature)) {
+					result.CryptographicValidity = DkimCryptographicValidity.Valid;
+
+					if (result.IsExpired == true)
+						SetResult (result, DkimSignatureStatus.PermError, "signature expired");
+					else
+						SetResult (result, DkimSignatureStatus.Pass, null);
+				} else {
+					result.CryptographicValidity = DkimCryptographicValidity.Invalid;
 					SetResult (result, DkimSignatureStatus.Fail, "signature did not verify");
+				}
 			} catch (OperationCanceledException) {
 				throw;
 			} catch (Exception ex) {
@@ -290,8 +426,13 @@ namespace MimeKit.Cryptography {
 		{
 			ValidateArguments (options, message, dkimSignature);
 
+			return Verify (options, message, dkimSignature, DateTimeOffset.UtcNow.ToUnixTimeSeconds (), cancellationToken);
+		}
+
+		DkimSignatureValidationResult Verify (FormatOptions options, MimeMessage message, Header dkimSignature, long now, CancellationToken cancellationToken)
+		{
 			var result = new DkimSignatureValidationResult (dkimSignature);
-			var info = PrepareVerification (options, message, result);
+			var info = PrepareVerification (options, message, result, now);
 
 			if (info != null) {
 				var lookup = LookupPublicKey (info, cancellationToken);
@@ -331,12 +472,17 @@ namespace MimeKit.Cryptography {
 		/// <exception cref="System.OperationCanceledException">
 		/// The operation was canceled via the cancellation token.
 		/// </exception>
-		public async Task<DkimSignatureValidationResult> VerifyAsync (FormatOptions options, MimeMessage message, Header dkimSignature, CancellationToken cancellationToken = default)
+		public Task<DkimSignatureValidationResult> VerifyAsync (FormatOptions options, MimeMessage message, Header dkimSignature, CancellationToken cancellationToken = default)
+		{
+			return VerifyAsync (options, message, dkimSignature, DateTimeOffset.UtcNow.ToUnixTimeSeconds (), cancellationToken);
+		}
+
+		async Task<DkimSignatureValidationResult> VerifyAsync (FormatOptions options, MimeMessage message, Header dkimSignature, long now, CancellationToken cancellationToken)
 		{
 			ValidateArguments (options, message, dkimSignature);
 
 			var result = new DkimSignatureValidationResult (dkimSignature);
-			var info = PrepareVerification (options, message, result);
+			var info = PrepareVerification (options, message, result, now);
 
 			if (info != null) {
 				var lookup = await LookupPublicKeyAsync (info, cancellationToken).ConfigureAwait (false);
@@ -460,9 +606,10 @@ namespace MimeKit.Cryptography {
 		{
 			var signatures = GetSignatureHeaders (options, message, MaxSignatures);
 			var results = new DkimSignatureValidationResult[signatures.Count];
+			var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds ();
 
 			for (int i = 0; i < signatures.Count; i++)
-				results[i] = Verify (options, message, signatures[i], cancellationToken);
+				results[i] = Verify (options, message, signatures[i], now, cancellationToken);
 
 			return results;
 		}
@@ -495,9 +642,10 @@ namespace MimeKit.Cryptography {
 		{
 			var signatures = GetSignatureHeaders (options, message, MaxSignatures);
 			var results = new DkimSignatureValidationResult[signatures.Count];
+			var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds ();
 
 			for (int i = 0; i < signatures.Count; i++)
-				results[i] = await VerifyAsync (options, message, signatures[i], cancellationToken).ConfigureAwait (false);
+				results[i] = await VerifyAsync (options, message, signatures[i], now, cancellationToken).ConfigureAwait (false);
 
 			return results;
 		}

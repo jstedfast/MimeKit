@@ -1281,6 +1281,30 @@ namespace DkimVerifierExample
 }
 ```
 
+For diagnostic displays, you can check expired signatures without accepting them. Keep using
+`Status` (or `ToAuthenticationMethodResult()`) for authentication and DMARC:
+
+```csharp
+var verifier = new DkimVerifier (resolver) { VerifyExpiredSignatures = true };
+foreach (var result in verifier.Verify (message)) {
+    Console.WriteLine ($"{result.Domain}: {result.Status}");
+    if (result.BodyCoverage == DkimBodyCoverage.LengthExceedsBody)
+        Console.WriteLine ("Invalid signature: l= exceeds the canonicalized body length.");
+    if (result.CryptographicValidity != DkimCryptographicValidity.Valid)
+        continue;
+
+    if (result.IsExpired == true)
+        Console.WriteLine ($"Signature verified, but expired at {result.ExpirationTimestamp:u}.");
+    if (result.BodyCoverage == DkimBodyCoverage.Partial)
+        Console.WriteLine ($"Only {result.BodyLengthLimit} of {result.CanonicalizedBodyLength} canonicalized octets were signed.");
+}
+```
+
+By default, an expired signature is rejected before hashing or DNS lookup. With the option enabled,
+a cryptographically valid expired signature still yields `PermError`; other failures keep their
+usual results. An `l=` larger than the canonicalized body length yields `PermError` before the
+digest is compared or the signing key is looked up. An exact-length `l=` covers the whole body.
+
 ### Signing Messages with ARC
 
 Signing with ARC is similar to DKIM but quite a bit more involved. In order to sign with

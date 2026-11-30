@@ -24,7 +24,9 @@
 // THE SOFTWARE.
 //
 
+using System.Text;
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 
 using Org.BouncyCastle.Crypto;
@@ -294,6 +296,13 @@ namespace UnitTests.Cryptography {
 			Assert.That (asyncResult.Status, Is.EqualTo (expected), "Status (async)");
 			Assert.That (asyncResult.Reason, Is.EqualTo (reason), "Reason (async)");
 			Assert.That (asyncResult.Header, Is.SameAs (dkim), "Header (async)");
+			Assert.That (asyncResult.CryptographicValidity, Is.EqualTo (result.CryptographicValidity));
+			Assert.That (asyncResult.CreationTimestamp, Is.EqualTo (result.CreationTimestamp));
+			Assert.That (asyncResult.ExpirationTimestamp, Is.EqualTo (result.ExpirationTimestamp));
+			Assert.That (asyncResult.IsExpired, Is.EqualTo (result.IsExpired));
+			Assert.That (asyncResult.BodyLengthLimit, Is.EqualTo (result.BodyLengthLimit));
+			Assert.That (asyncResult.CanonicalizedBodyLength, Is.EqualTo (result.CanonicalizedBodyLength));
+			Assert.That (asyncResult.BodyCoverage, Is.EqualTo (result.BodyCoverage));
 
 			return result;
 		}
@@ -311,6 +320,11 @@ namespace UnitTests.Cryptography {
 			Assert.That (result.AgentOrUserIdentifier, Is.EqualTo ("@eng.example.com"), "AgentOrUserIdentifier");
 			Assert.That (result.SignatureAlgorithm, Is.EqualTo (DkimSignatureAlgorithm.RsaSha256), "SignatureAlgorithm");
 			Assert.That (result.Exception, Is.Null, "Exception");
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.Valid));
+			Assert.That (result.ExpirationTimestamp, Is.Null);
+			Assert.That (result.IsExpired, Is.False);
+			Assert.That (result.BodyLengthLimit, Is.Null);
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Full));
 
 			var b = Regex.Match (dkim.Value, @"(?:^|[;\s])b=\s*([^;\s]{8})").Groups[1].Value;
 			var authResult = result.ToAuthenticationMethodResult ();
@@ -336,6 +350,9 @@ namespace UnitTests.Cryptography {
 			((TextPart) message.Body).Text = "This is a modified body.";
 
 			var result = await AssertResultAsync (verifier, message, dkim, DkimSignatureStatus.Fail, "body hash did not verify");
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.Invalid));
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Full));
+
 			var authResult = result.ToAuthenticationMethodResult ();
 
 			Assert.That (authResult.Result, Is.EqualTo ("fail"));
@@ -366,6 +383,8 @@ namespace UnitTests.Cryptography {
 
 			Assert.That (result.SignatureAlgorithm, Is.EqualTo (DkimSignatureAlgorithm.RsaSha1));
 			Assert.That (result.ToAuthenticationMethodResult ().Result, Is.EqualTo ("policy"));
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+			Assert.That (result.CanonicalizedBodyLength, Is.Null);
 		}
 
 		[Test]
@@ -403,6 +422,8 @@ namespace UnitTests.Cryptography {
 			Assert.That (result.Exception, Is.SameAs (exception));
 			Assert.That (result.Reason, Is.Not.Null);
 			Assert.That (result.ToAuthenticationMethodResult ().Result, Is.EqualTo ("temperror"));
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Full));
 
 			result = await verifier.VerifyAsync (message, dkim);
 			Assert.That (result.Status, Is.EqualTo (DkimSignatureStatus.TempError));
@@ -412,7 +433,9 @@ namespace UnitTests.Cryptography {
 		[Test]
 		public async Task TestVerifyExpiredSignature ()
 		{
-			var verifier = new DkimVerifier (new DummyDnsResolver (DkimKeys.Public));
+			var resolver = new MockDnsResolver ();
+			resolver.Add (ExampleKeyName, "v=DKIM1; p=" + ExamplePublicKey);
+			var verifier = new DkimVerifier (resolver);
 			var timestamp = DateTimeOffset.UtcNow.AddDays (-2).ToUnixTimeSeconds ();
 			var signer = new TimestampDkimSigner (DkimKeys.Private, timestamp) {
 				SignaturesExpireAfter = TimeSpan.FromHours (1)
@@ -425,7 +448,55 @@ namespace UnitTests.Cryptography {
 
 			Assert.That (dkim.Value, Does.Contain ("; x=" + (timestamp + 3600).ToString (CultureInfo.InvariantCulture) + ";"));
 
-			await AssertResultAsync (verifier, message, dkim, DkimSignatureStatus.PermError, "signature expired");
+			var result = await AssertResultAsync (verifier, message, dkim, DkimSignatureStatus.PermError, "signature expired");
+
+			Assert.That (result.CreationTimestamp, Is.EqualTo (DateTimeOffset.FromUnixTimeSeconds (timestamp)));
+			Assert.That (result.ExpirationTimestamp, Is.EqualTo (DateTimeOffset.FromUnixTimeSeconds (timestamp + 3600)));
+			Assert.That (result.IsExpired, Is.True);
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+			Assert.That (result.CanonicalizedBodyLength, Is.Null);
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Unknown));
+			Assert.That (resolver.Queries, Is.Empty);
+
+			verifier.VerifyExpiredSignatures = true;
+			result = await AssertResultAsync (verifier, message, dkim, DkimSignatureStatus.PermError, "signature expired");
+
+			foreach (var evidence in new[] { result, verifier.Verify (message).Single (), (await verifier.VerifyAsync (message)).Single () }) {
+				Assert.That (evidence.IsExpired, Is.True);
+				Assert.That (evidence.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.Valid));
+				Assert.That (evidence.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Full));
+				Assert.That (evidence.ToAuthenticationMethodResult ().Result, Is.EqualTo ("permerror"));
+			}
+
+			resolver.Add ("_dmarc.example.com", "v=DMARC1; p=reject");
+			var dmarc = new DmarcVerifier (resolver).Verify (message, new[] { result }, null);
+
+			Assert.That (dmarc.DkimAligned, Is.False);
+			Assert.That (dmarc.Status, Is.EqualTo (DmarcStatus.Fail));
+
+			verifier.MinimumRsaKeyLength = int.MaxValue;
+			result = await AssertResultAsync (verifier, message, dkim, DkimSignatureStatus.Policy, "key too short");
+
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+
+			verifier.MinimumRsaKeyLength = 1024;
+			verifier.Disable (DkimSignatureAlgorithm.RsaSha256);
+			result = await AssertResultAsync (verifier, message, dkim, DkimSignatureStatus.Policy, "signature algorithm disabled");
+
+			Assert.That (result.IsExpired, Is.True);
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Unknown));
+
+			verifier.Enable (DkimSignatureAlgorithm.RsaSha256);
+			message.Subject += " changed";
+			result = await AssertResultAsync (verifier, message, dkim, DkimSignatureStatus.Fail, "signature did not verify");
+
+			Assert.That (result.IsExpired, Is.True);
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.Invalid));
+
+			((TextPart) message.Body).Text += " changed";
+			result = await AssertResultAsync (verifier, message, dkim, DkimSignatureStatus.Fail, "body hash did not verify");
+
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.Invalid));
 		}
 
 		[Test]
@@ -438,7 +509,10 @@ namespace UnitTests.Cryptography {
 			signer.SignaturesExpireAfter = TimeSpan.FromDays (1);
 			signer.Sign (message, SignedHeaders);
 
-			await AssertResultAsync (verifier, message, message.Headers[0], DkimSignatureStatus.Pass, null);
+			var result = await AssertResultAsync (verifier, message, message.Headers[0], DkimSignatureStatus.Pass, null);
+
+			Assert.That (result.IsExpired, Is.False);
+			Assert.That (result.ExpirationTimestamp - result.CreationTimestamp, Is.EqualTo (TimeSpan.FromDays (1)));
 		}
 
 		[Test]
@@ -487,6 +561,142 @@ namespace UnitTests.Cryptography {
 				Assert.That (authResult.Result, Is.EqualTo ("permerror"));
 				Assert.That (authResult.Reason, Is.EqualTo (result.Reason));
 			}
+		}
+
+		[TestCase ("t=123; x=bad; l=0", 123, null, null, 0)]
+		[TestCase ("t=bad; x=456; l=bad", null, 456, true, null)]
+		[TestCase ("t=123; x=122; l=-1", 123, null, null, null)]
+		[TestCase ("t=12 3; x=9223372036854775807; l=2147483648", null, null, null, null)]
+		[TestCase ("t=0000000000001; x=253402300800", null, null, null, null)]
+		[TestCase ("t=123; t=123; malformed; x=456; l=1", null, 456, true, 1)]
+		public void TestIndependentTagDiagnostics (string tags, int? created, int? expires, bool? expired, int? limit)
+		{
+			using var message = CreateMessage ();
+			var header = new Header (HeaderId.DkimSignature, tags);
+			var result = new DkimVerifier (new MockDnsResolver ()).Verify (message, header);
+
+			Assert.That (result.Status, Is.EqualTo (DkimSignatureStatus.PermError));
+			Assert.That (result.CreationTimestamp?.ToUnixTimeSeconds (), Is.EqualTo (created));
+			Assert.That (result.ExpirationTimestamp?.ToUnixTimeSeconds (), Is.EqualTo (expires));
+			Assert.That (result.IsExpired, Is.EqualTo (expired));
+			Assert.That (result.BodyLengthLimit, Is.EqualTo (limit));
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Unknown));
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+		}
+
+		[Test]
+		public void TestExternalEvidenceHasNoLocalDiagnostics ()
+		{
+			using var message = CreateSignedMessage (out var header);
+			var evidence = new DkimSignatureValidationResult (DkimSignatureStatus.Pass, "example.com", "selector", header);
+
+			Assert.That (evidence.ToAuthenticationMethodResult ().Result, Is.EqualTo ("pass"));
+			Assert.That (evidence.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+			Assert.That (evidence.CreationTimestamp, Is.Null);
+			Assert.That (evidence.ExpirationTimestamp, Is.Null);
+			Assert.That (evidence.IsExpired, Is.Null);
+			Assert.That (evidence.BodyLengthLimit, Is.Null);
+			Assert.That (evidence.CanonicalizedBodyLength, Is.Null);
+			Assert.That (evidence.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Unknown));
+		}
+
+		[Test]
+		public async Task TestMalformedBodyDigestDoesNotEstablishMismatch ()
+		{
+			using var message = CreateSignedMessage (out var header);
+			header.Value = Regex.Replace (header.Value, @"bh=[^;]+", "bh=" + new string ('!', 44));
+			var verifier = new DkimVerifier (new DummyDnsResolver (DkimKeys.Public));
+			var result = await AssertResultAsync (verifier, message, header, DkimSignatureStatus.Fail, "body hash did not verify");
+
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Full));
+		}
+
+		// Sign a known canonical byte sequence, independently of the body filter and hash stream under test.
+		static Header SignBodyPrefix (MimeMessage message, DkimCanonicalizationAlgorithm algorithm, byte[] canonical, int? limit)
+		{
+			var options = FormatOptions.Default.Clone ();
+			options.NewLineFormat = NewLineFormat.Dos;
+			var hash = SHA256.HashData (canonical.AsSpan (0, Math.Min (limit ?? canonical.Length, canonical.Length)));
+			string tags = limit.HasValue ? "l=" + limit.Value.ToString (CultureInfo.InvariantCulture) + "; " : string.Empty;
+			var header = new Header (HeaderId.DkimSignature, "v=1; a=rsa-sha256; c=relaxed/" +
+				(algorithm == DkimCanonicalizationAlgorithm.Simple ? "simple" : "relaxed") +
+				"; d=example.com; s=selector; h=from; " + tags + "bh=" + Convert.ToBase64String (hash) + "; b=");
+			var signer = new DkimSigner (DkimKeys.Private, "example.com", "selector");
+			using var stream = new DkimSignatureStream (signer.CreateSigningContext ());
+
+			DkimVerifierBase.WriteHeaders (options, message, new[] { "from" }, DkimCanonicalizationAlgorithm.Relaxed, stream);
+			DkimVerifierBase.WriteHeaderRelaxed (options, stream, header, true);
+			header.Value += Convert.ToBase64String (stream.GenerateSignature ());
+			message.Headers.Add (header);
+
+			return header;
+		}
+
+		[TestCase (DkimCanonicalizationAlgorithm.Simple, "", "\r\n", 0, DkimBodyCoverage.Partial)]
+		[TestCase (DkimCanonicalizationAlgorithm.Relaxed, "\r\n\r\n", "", 0, DkimBodyCoverage.Full)]
+		[TestCase (DkimCanonicalizationAlgorithm.Simple, "\u00e9  \r\n\r\n", "\u00e9  \r\n", 6, DkimBodyCoverage.Full)]
+		[TestCase (DkimCanonicalizationAlgorithm.Relaxed, "\u00e9  \tX \r\n\r\n", "\u00e9 X\r\n", 1, DkimBodyCoverage.Partial)]
+		[TestCase (DkimCanonicalizationAlgorithm.Relaxed, "\u00e9", "\u00e9\r\n", null, DkimBodyCoverage.Full)]
+		public async Task TestBodyCoverage (DkimCanonicalizationAlgorithm algorithm, string body, string canonical, int? limit, DkimBodyCoverage coverage)
+		{
+			using var message = CreateMessage ();
+			message.Body = new TextPart ("plain") { Text = body, ContentTransferEncoding = ContentEncoding.EightBit };
+			var bytes = Encoding.UTF8.GetBytes (canonical);
+			var header = SignBodyPrefix (message, algorithm, bytes, limit);
+			var verifier = new DkimVerifier (new DummyDnsResolver (DkimKeys.Public));
+
+			var result = await AssertResultAsync (verifier, message, header, DkimSignatureStatus.Pass, null);
+
+			Assert.That (result.CreationTimestamp, Is.Null);
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.Valid));
+			Assert.That (result.CanonicalizedBodyLength, Is.EqualTo (bytes.Length));
+			Assert.That (result.BodyLengthLimit, Is.EqualTo (limit));
+			Assert.That (result.BodyCoverage, Is.EqualTo (coverage));
+		}
+
+		[TestCase (DkimCanonicalizationAlgorithm.Simple, "abc\r\n\r\n", "abc\r\n")]
+		[TestCase (DkimCanonicalizationAlgorithm.Relaxed, "\u00e9 \t\r\n\r\n", "\u00e9\r\n")]
+		public async Task TestBodyLengthExceedsCanonicalizedBody (DkimCanonicalizationAlgorithm algorithm, string body, string canonical)
+		{
+			using var message = CreateMessage ();
+			var part = new TextPart ("plain") { Text = body, ContentTransferEncoding = ContentEncoding.EightBit };
+			message.Body = part;
+			var bytes = Encoding.UTF8.GetBytes (canonical);
+			var header = SignBodyPrefix (message, algorithm, bytes, bytes.Length + 1);
+			var resolver = new MockDnsResolver ();
+			resolver.Add ("selector._domainkey.example.com", "v=DKIM1; p=" + ExamplePublicKey);
+			var verifier = new DkimVerifier (resolver);
+
+			// The digest of the available bytes matches; only the claimed length is invalid.
+			var result = await AssertResultAsync (verifier, message, header, DkimSignatureStatus.PermError, "body length limit exceeds canonicalized body length");
+			Assert.That (result.CanonicalizedBodyLength, Is.EqualTo (bytes.Length));
+			Assert.That (result.BodyLengthLimit, Is.EqualTo (bytes.Length + 1));
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.LengthExceedsBody));
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+			Assert.That (result.ToAuthenticationMethodResult ().Result, Is.EqualTo ("permerror"));
+
+			// A mismatching digest must not mask the length error either.
+			part.Text = "x";
+			result = await AssertResultAsync (verifier, message, header, DkimSignatureStatus.PermError, "body length limit exceeds canonicalized body length");
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+			Assert.That (resolver.Queries, Is.Empty);
+		}
+
+		[Test]
+		public async Task TestIncompleteBodyMeasurement ()
+		{
+			using var message = CreateSignedMessage (out var header);
+			message.Body = new MimePart ("application", "octet-stream") {
+				Content = new MimeContent (new UnitTests.IO.ThrowingReadStream (new byte[128], 32))
+			};
+			var verifier = new DkimVerifier (new DummyDnsResolver (DkimKeys.Public));
+			var result = await AssertResultAsync (verifier, message, header, DkimSignatureStatus.PermError, "Read failed.");
+
+			Assert.That (result.Exception, Is.TypeOf<IOException> ());
+			Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+			Assert.That (result.CanonicalizedBodyLength, Is.Null);
+			Assert.That (result.BodyCoverage, Is.EqualTo (DkimBodyCoverage.Unknown));
 		}
 
 		static MimeMessage CreateMultiplySignedMessage (int count)
@@ -829,6 +1039,20 @@ namespace UnitTests.Cryptography {
 
 			verifier.Disable (DkimSignatureAlgorithm.RsaSha1);
 			Assert.That (verifier.IsEnabled (DkimSignatureAlgorithm.RsaSha1), Is.False, "rsa-sha1 disabled");
+		}
+
+		[Test]
+		public void TestDkimHashStreamLimitedWrites ()
+		{
+			byte[] data = Encoding.ASCII.GetBytes ("0123456789");
+			using var stream = new DkimHashStream (DkimSignatureAlgorithm.RsaSha256, 5);
+
+			stream.Write (data, 1, 3);
+			stream.Write (data, 4, 4);
+			stream.Write (data, 8, 2);
+
+			Assert.That (stream.GenerateHash (), Is.EqualTo (SHA256.HashData (Encoding.ASCII.GetBytes ("12345"))));
+			Assert.That (stream.Length, Is.EqualTo (9));
 		}
 
 		[Test]

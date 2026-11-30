@@ -50,7 +50,7 @@ namespace MimeKit.Cryptography {
 #endif
 		readonly int max;
 		bool disposed;
-		int length;
+		long length;
 
 		/// <summary>
 		/// Initialize a new instance of the <see cref="DkimHashStream"/> class.
@@ -275,15 +275,17 @@ namespace MimeKit.Cryptography {
 
 			ValidateArguments (buffer, offset, count);
 
-			int n = max >= 0 && length + count > max ? max - length : count;
+			int n = max < 0 ? count : (int) Math.Min (count, Math.Max (0L, max - length));
+			length = checked (length + count);
+
+			if (n == 0)
+				return;
 
 #if ENABLE_NATIVE_DKIM
-			digest.TransformBlock (buffer, offset, count, null, 0);
+			digest.TransformBlock (buffer, offset, n, null, 0);
 #else
 			digest.BlockUpdate (buffer, offset, n);
 #endif
-
-			length += n;
 		}
 
 		/// <summary>

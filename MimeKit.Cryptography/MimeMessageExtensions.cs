@@ -62,6 +62,11 @@ namespace MimeKit.Cryptography {
 
 		internal static byte[] HashBody (this MimeMessage message, FormatOptions options, DkimSignatureAlgorithm signatureAlgorithm, DkimCanonicalizationAlgorithm bodyCanonicalizationAlgorithm, int maxLength)
 		{
+			return HashBody (message, options, signatureAlgorithm, bodyCanonicalizationAlgorithm, maxLength, out _);
+		}
+
+		internal static byte[] HashBody (this MimeMessage message, FormatOptions options, DkimSignatureAlgorithm signatureAlgorithm, DkimCanonicalizationAlgorithm bodyCanonicalizationAlgorithm, int maxLength, out long canonicalizedLength)
+		{
 			using (var stream = new DkimHashStream (signatureAlgorithm, maxLength)) {
 				using (var filtered = new FilteredStream (stream)) {
 					DkimBodyFilter dkim;
@@ -88,6 +93,8 @@ namespace MimeKit.Cryptography {
 					if (!dkim.LastWasNewLine)
 						stream.Write (options.NewLineBytes, 0, options.NewLineBytes.Length);
 				}
+
+				canonicalizedLength = stream.Length;
 
 				return stream.GenerateHash ();
 			}

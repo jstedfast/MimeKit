@@ -658,9 +658,32 @@ namespace MimeKit.Cryptography {
 		/// <returns><see langword="true" /> if the calculated body hash matches <paramref name="bodyHash"/>; otherwise, <see langword="false" />.</returns>
 		protected static bool VerifyBodyHash (FormatOptions options, MimeMessage message, DkimSignatureAlgorithm signatureAlgorithm, DkimCanonicalizationAlgorithm canonicalizationAlgorithm, int maxLength, string bodyHash)
 		{
-			var hash = Convert.ToBase64String (message.HashBody (options, signatureAlgorithm, canonicalizationAlgorithm, maxLength));
+			var hash = message.HashBody (options, signatureAlgorithm, canonicalizationAlgorithm, maxLength);
 
-			return hash == bodyHash;
+			return Convert.ToBase64String (hash) == bodyHash;
+		}
+
+		internal static DkimCryptographicValidity CheckBodyHash (byte[] hash, string bodyHash)
+		{
+			string encoded = Convert.ToBase64String (hash);
+
+			if (encoded == bodyHash)
+				return DkimCryptographicValidity.Valid;
+
+			// Preserve the historical literal comparison for authentication. A malformed digest
+			// is not evidence that two cryptographic hashes differ.
+			if (bodyHash?.Length == encoded.Length) {
+				try {
+					var expected = Convert.FromBase64String (bodyHash);
+
+					if (expected.Length == hash.Length && !hash.AsSpan ().SequenceEqual (expected))
+						return DkimCryptographicValidity.Invalid;
+				} catch (FormatException) {
+					// The existing authentication result for an unusable bh= is Fail.
+				}
+			}
+
+			return DkimCryptographicValidity.NotVerified;
 		}
 
 		/// <summary>
