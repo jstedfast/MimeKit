@@ -49,6 +49,7 @@ namespace MimeKit.Text {
 		Addrspec,
 		MailTo,
 		File,
+		News,
 		Web
 	}
 
@@ -204,30 +205,30 @@ namespace MimeKit.Text {
 
 		static bool TryMatch (UrlPattern url, char[] text, int startIndex, int index, int endIndex, [NotNullWhen (true)] out UrlMatch? match)
 		{
-			GetIndexDelegate getStartIndex, getEndIndex;
+			GetIndexDelegate getEndIndex;
 
 			switch (url.Type) {
 			case UrlPatternType.Addrspec:
-				getStartIndex = GetAddrspecStartIndex;
 				getEndIndex = GetAddrspecEndIndex;
 				break;
 			case UrlPatternType.MailTo:
-				getStartIndex = GetMailToStartIndex;
 				getEndIndex = GetMailToEndIndex;
 				break;
 			case UrlPatternType.File:
-				getStartIndex = GetFileStartIndex;
 				getEndIndex = GetFileEndIndex;
 				break;
+			case UrlPatternType.News:
+				getEndIndex = GetNewsGroupEndIndex;
+				break;
 			default:
-				getStartIndex = GetWebStartIndex;
 				getEndIndex = GetWebEndIndex;
 				break;
 			}
 
-			match = new UrlMatch (url.Pattern, url.Prefix);
+			match = new UrlMatch (url.Pattern, url.Prefix) { StartIndex = index };
 
-			if (getStartIndex (match, text, startIndex, index, endIndex) && getEndIndex (match, text, startIndex, index, endIndex))
+			if ((url.Type != UrlPatternType.Addrspec || GetAddrspecStartIndex (match, text, startIndex, index, endIndex)) &&
+				getEndIndex (match, text, startIndex, index, endIndex))
 				return true;
 
 			match = null;
@@ -739,12 +740,6 @@ namespace MimeKit.Text {
 			}
 		}
 
-		static bool GetFileStartIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
-		{
-			match.StartIndex = matchIndex;
-			return true;
-		}
-
 		static bool IsEnclosingDelimiter (char c, char close, ref int depth)
 		{
 			if (c == close) {
@@ -787,12 +782,6 @@ namespace MimeKit.Text {
 			match.EndIndex = index;
 
 			return index > matchIndex + match.Pattern.Length;
-		}
-
-		static bool GetMailToStartIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
-		{
-			match.StartIndex = matchIndex;
-			return true;
 		}
 
 		static bool SkipAddrspec (char[] text, int endIndex, ref int index)
@@ -878,9 +867,33 @@ namespace MimeKit.Text {
 			return index > contentIndex;
 		}
 
-		static bool GetWebStartIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		static bool IsNewsGroupChar (char c)
 		{
-			match.StartIndex = matchIndex;
+			return IsLetterOrDigit (c) || c == '+' || c == '-' || c == '_';
+		}
+
+		static bool GetNewsGroupEndIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		{
+			int index = matchIndex + match.Pattern.Length;
+
+			if (index == endIndex || !IsNewsGroupChar (text[index]))
+				return false;
+
+			do {
+				while (index < endIndex && IsNewsGroupChar (text[index]))
+					index++;
+
+				if (endIndex - index < 2 || text[index] != '.' || !IsNewsGroupChar (text[index + 1]))
+					break;
+
+				index++;
+			} while (true);
+
+			// A news message-id is not a newsgroup; don't link just its local part.
+			if (index < endIndex && text[index] == '@')
+				return false;
+
+			match.EndIndex = index;
 			return true;
 		}
 

@@ -41,7 +41,7 @@ namespace MimeKit.Fuzzing.Targets {
 	sealed class TextConvertersTarget : IFuzzTarget
 	{
 		static readonly string[] AllowedSchemes = {
-			"mailto", "http", "https", "ftp", "sftp", "file", "news", "nntp", "telnet", "webcal", "callto", "h323", "sip"
+			"mailto", "http", "https", "ftp", "ftps", "sftp", "file", "news", "nntp", "telnet", "webcal", "callto", "h323", "sip"
 		};
 
 		enum CallbackMode

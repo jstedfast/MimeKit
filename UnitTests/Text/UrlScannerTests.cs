@@ -94,6 +94,22 @@ namespace UnitTests.Text {
 			}
 		}
 
+		[TestCase ("(FTPS://files.example:990/pub/a).", "FTPS://files.example:990/pub/a", "")]
+		[TestCase ("ftp://files.example/pub/a", "ftp://files.example/pub/a", "")]
+		[TestCase ("See NEWS:local.", "NEWS:local", "")]
+		[TestCase ("(news:comp.lang.c++.moderated)", "news:comp.lang.c++.moderated", "")]
+		[TestCase ("news:test-1.group_2..next", "news:test-1.group_2", "")]
+		[TestCase ("news://server.example/comp.lang.c", "news://server.example/comp.lang.c", "")]
+		[TestCase ("news:id.part@example.org", "id.part@example.org", "mailto:")]
+		[TestCase ("ftps://", null, null)]
+		[TestCase ("news:", null, null)]
+		[TestCase ("news:.group", null, null)]
+		[TestCase ("news:\u00e9", null, null)]
+		public void TestFtpAndNewsLinks (string input, string expected, string prefix)
+		{
+			AssertUrlMatch (input, expected, prefix);
+		}
+
 		[TestCase ("1.2.3.4", true)]
 		[TestCase ("0.0.0.0", true)]
 		[TestCase ("255.255.255.255", true)]
@@ -311,6 +327,10 @@ namespace UnitTests.Text {
 
 		public static IEnumerable<TestCaseData> UrlRenderingCases {
 			get {
+				yield return new TestCaseData (
+					"(news:comp.lang.c++) or FTPS://files.example/pub.",
+					"(<a href=\"news:comp.lang.c++\">news:comp.lang.c++</a>) or " +
+					"<a href=\"FTPS://files.example/pub\">FTPS://files.example/pub</a>.");
 				yield return new TestCaseData (
 					"See (http://example.com/Foo_(bar)), [file:///a[0]] and (mailto:a@example.com?subject=(hi)).",
 					"See (<a href=\"http://example.com/Foo_(bar)\">http://example.com/Foo_(bar)</a>), " +
