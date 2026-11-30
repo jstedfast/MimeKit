@@ -185,7 +185,7 @@ namespace MimeKit.Cryptography {
 		/// Initialize a new instance of the <see cref="ArcHeaderValidationResult"/> class.
 		/// </summary>
 		/// <remarks>
-		/// Creates a new <see cref="ArcHeaderValidationResult"/>.
+		/// Creates a result from externally supplied evidence. The header is not parsed for timestamps.
 		/// </remarks>
 		/// <param name="header">The ARC header.</param>
 		/// <param name="signature">The signature validation result.</param>
@@ -205,6 +205,44 @@ namespace MimeKit.Cryptography {
 		/// </remarks>
 		/// <value>The signature validation result.</value>
 		public ArcSignatureValidationResult Signature {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get the signature creation time in UTC.
+		/// </summary>
+		/// <remarks>
+		/// Gets the time claimed by the <c>t=</c> tag of an ARC-Message-Signature or ARC-Seal,
+		/// independently of signature validity.
+		/// </remarks>
+		/// <value>The creation time, or <see langword="null"/> if absent, malformed, out of range or unavailable.</value>
+		public DateTimeOffset? CreationTimestamp {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get the message signature expiration time in UTC.
+		/// </summary>
+		/// <remarks>
+		/// Gets the time claimed by the <c>x=</c> tag of the newest ARC-Message-Signature.
+		/// An expiration that does not follow a known creation time is not reported.
+		/// ARC-Seal does not define an expiration.
+		/// </remarks>
+		/// <value>The expiration time, or <see langword="null"/> if absent, malformed, out of range or unavailable.</value>
+		public DateTimeOffset? ExpirationTimestamp {
+			get; internal set;
+		}
+
+		/// <summary>
+		/// Get whether the message signature had expired at verification time.
+		/// </summary>
+		/// <remarks>
+		/// Compares the expiration with the verification time in whole UTC seconds.
+		/// This value does not change as time passes or imply that the signature is authentic.
+		/// </remarks>
+		/// <value><see langword="true"/> if expired; <see langword="false"/> if unexpired or no expiration
+		/// was specified; <see langword="null"/> for seals or if the expiration could not be determined.</value>
+		public bool? IsExpired {
 			get; internal set;
 		}
 
@@ -413,6 +451,21 @@ namespace MimeKit.Cryptography {
 		{
 		}
 
+		/// <summary>
+		/// Get or set whether to reject an expired ARC-Message-Signature.
+		/// </summary>
+		/// <remarks>
+		/// By default, expiration is reported but does not affect the chain verdict. If enabled,
+		/// an otherwise valid newest ARC-Message-Signature with <see cref="ArcHeaderValidationResult.IsExpired"/>
+		/// equal to <see langword="true"/> fails validation with reason <c>signature expired</c>.
+		/// A missing or unusable expiration is not treated as expired. Other verification failures
+		/// retain their usual reasons. Expiration is not enforced on older message signatures or seals.
+		/// </remarks>
+		/// <value><see langword="true"/> to reject expired message signatures; otherwise, <see langword="false"/>.</value>
+		public bool RejectExpiredMessageSignatures {
+			get; set;
+		}
+
 		static void ValidateArcMessageSignatureParameters (Dictionary<string, string> parameters, out DkimSignatureAlgorithm algorithm, out DkimCanonicalizationAlgorithm headerAlgorithm,
 			out DkimCanonicalizationAlgorithm bodyAlgorithm, out string d, out string s, out string q, out string[] headers, out string bh, out string b, out int maxLength)
 		{
@@ -445,7 +498,20 @@ namespace MimeKit.Cryptography {
 			int maxLength;
 
 			try {
-				ValidateArcMessageSignatureParameters (set.ArcMessageSignatureParameters!, out signatureAlgorithm, out headerAlgorithm, out bodyAlgorithm,
+				var parameters = set.ArcMessageSignatureParameters!;
+				var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds ();
+
+				ReadSignatureDiagnostics (result.Header.Value, out var created, out var expires, out _);
+
+				result.CreationTimestamp = created;
+				result.ExpirationTimestamp = expires;
+
+				if (expires.HasValue)
+					result.IsExpired = expires.Value.ToUnixTimeSeconds () < now;
+				else if (!parameters.ContainsKey ("x"))
+					result.IsExpired = false;
+
+				ValidateArcMessageSignatureParameters (parameters, out signatureAlgorithm, out headerAlgorithm, out bodyAlgorithm,
 					out d, out s, out q, out headers, out bh, out b, out maxLength);
 
 				if (!IsEnabled (signatureAlgorithm)) {
@@ -456,9 +522,10 @@ namespace MimeKit.Cryptography {
 				options = options.Clone ();
 				options.NewLineFormat = NewLineFormat.Dos;
 
-				// first check the body hash (if that's invalid, then the entire signature is invalid)
-				if (!VerifyBodyHash (options, message, signatureAlgorithm, bodyAlgorithm, maxLength, bh)) {
-					SetHeaderResult (result, DkimSignatureStatus.Fail, "body hash did not verify");
+				var status = VerifyBodyHash (options, message, signatureAlgorithm, bodyAlgorithm, maxLength, bh, out _, out _, out _, out var reason);
+
+				if (status != DkimSignatureStatus.Pass) {
+					SetHeaderResult (result, status, reason);
 					return null;
 				}
 
@@ -482,10 +549,13 @@ namespace MimeKit.Cryptography {
 				return SetHeaderResult (result, status, reason, lookup.Exception);
 
 			try {
-				if (VerifySignature (info.Options, message, info.Header, info.SignatureAlgorithm, key!, info.Headers!, info.HeaderAlgorithm, info.Signature))
-					return SetHeaderResult (result, DkimSignatureStatus.Pass, null);
+				if (!VerifySignature (info.Options, message, info.Header, info.SignatureAlgorithm, key!, info.Headers!, info.HeaderAlgorithm, info.Signature))
+					return SetHeaderResult (result, DkimSignatureStatus.Fail, "signature did not verify");
 
-				return SetHeaderResult (result, DkimSignatureStatus.Fail, "signature did not verify");
+				if (RejectExpiredMessageSignatures && result.IsExpired == true)
+					return SetHeaderResult (result, DkimSignatureStatus.Policy, "signature expired");
+
+				return SetHeaderResult (result, DkimSignatureStatus.Pass, null);
 			} catch (OperationCanceledException) {
 				throw;
 			} catch (Exception ex) {
@@ -523,6 +593,10 @@ namespace MimeKit.Cryptography {
 			string d, s, q, b;
 
 			try {
+				ReadSignatureDiagnostics (result.Header.Value, out var created, out _, out _);
+
+				result.CreationTimestamp = created;
+
 				ValidateArcSealParameters (sets[i].ArcSealParameters!, out algorithm, out d, out s, out q, out b);
 			} catch (Exception ex) {
 				SetHeaderResult (result, DkimSignatureStatus.PermError, ex.Message, ex);

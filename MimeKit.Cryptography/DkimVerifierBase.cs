@@ -369,6 +369,80 @@ namespace MimeKit.Cryptography {
 			return parameters;
 		}
 
+		struct NumericTag
+		{
+			public long? Value;
+			bool seen;
+
+			public void Read (ReadOnlySpan<char> digits, int maxDigits)
+			{
+				Value = null;
+
+				if (seen)
+					return;
+
+				seen = true;
+				if (digits.IsEmpty || digits.Length > maxDigits)
+					return;
+
+				long number = 0;
+
+				foreach (char c in digits) {
+					int digit = c - '0';
+
+					if ((uint) digit > 9 || number > (long.MaxValue - digit) / 10)
+						return;
+
+					number = number * 10 + digit;
+				}
+
+				Value = number;
+			}
+
+			public readonly DateTimeOffset? ToTimestamp ()
+			{
+				if (Value.HasValue && Value.Value <= DateTimeOffset.MaxValue.ToUnixTimeSeconds ())
+					return DateTimeOffset.FromUnixTimeSeconds (Value.Value);
+
+				return null;
+			}
+		}
+
+		// The verification parser removes whitespace even within tag values and stops at the
+		// first syntax error. Neither behavior should turn malformed or duplicate evidence into
+		// a timestamp or hide an independently usable tag elsewhere in the signature.
+		internal static void ReadSignatureDiagnostics (string signature, out DateTimeOffset? created, out DateTimeOffset? expires, out int? limit)
+		{
+			NumericTag creation = default, expiration = default, length = default;
+			var remaining = signature.AsSpan ();
+			var wsp = " \t".AsSpan ();
+
+			while (!remaining.IsEmpty) {
+				int end = remaining.IndexOf (';');
+				var tag = (end == -1 ? remaining : remaining.Slice (0, end)).Trim (wsp);
+				int equals = tag.IndexOf ('=');
+
+				if (equals != -1 && tag.Slice (0, equals).TrimEnd (wsp).Length == 1) {
+					var digits = tag.Slice (equals + 1).TrimStart (wsp);
+
+					switch (tag[0]) {
+					case 't': creation.Read (digits, 12); break;
+					case 'x': expiration.Read (digits, 12); break;
+					case 'l': length.Read (digits, 76); break;
+					}
+				}
+
+				if (end == -1)
+					break;
+
+				remaining = remaining.Slice (end + 1);
+			}
+
+			created = creation.ToTimestamp ();
+			expires = !creation.Value.HasValue || expiration.Value > creation.Value ? expiration.ToTimestamp () : null;
+			limit = length.Value <= int.MaxValue ? (int?) length.Value : null;
+		}
+
 		internal static void ValidateCommonParameters (string header, IDictionary<string, string> parameters, out DkimSignatureAlgorithm algorithm,
 			[NotNull] out string? d, [NotNull] out string? s, [NotNull] out string? q, [NotNull] out string? b)
 		{
@@ -663,7 +737,32 @@ namespace MimeKit.Cryptography {
 			return Convert.ToBase64String (hash) == bodyHash;
 		}
 
-		internal static DkimCryptographicValidity CheckBodyHash (byte[] hash, string bodyHash)
+		internal static DkimSignatureStatus VerifyBodyHash (FormatOptions options, MimeMessage message, DkimSignatureAlgorithm signatureAlgorithm,
+			DkimCanonicalizationAlgorithm canonicalizationAlgorithm, int maxLength, string bodyHash, out long canonicalizedLength,
+			out DkimBodyCoverage coverage, out DkimCryptographicValidity validity, out string? reason)
+		{
+			var hash = message.HashBody (options, signatureAlgorithm, canonicalizationAlgorithm, maxLength, out canonicalizedLength);
+
+			// RFC 6376, Section 3.5: l= MUST NOT exceed the canonicalized length, even if bh= matches.
+			if (maxLength > canonicalizedLength) {
+				reason = "body length limit exceeds canonicalized body length";
+				coverage = DkimBodyCoverage.LengthExceedsBody;
+				validity = DkimCryptographicValidity.NotVerified;
+				return DkimSignatureStatus.PermError;
+			}
+
+			coverage = maxLength == -1 || maxLength == canonicalizedLength ? DkimBodyCoverage.Full : DkimBodyCoverage.Partial;
+			validity = CheckBodyHash (hash, bodyHash);
+			if (validity != DkimCryptographicValidity.Valid) {
+				reason = "body hash did not verify";
+				return DkimSignatureStatus.Fail;
+			}
+
+			reason = null;
+			return DkimSignatureStatus.Pass;
+		}
+
+		static DkimCryptographicValidity CheckBodyHash (byte[] hash, string bodyHash)
 		{
 			string encoded = Convert.ToBase64String (hash);
 

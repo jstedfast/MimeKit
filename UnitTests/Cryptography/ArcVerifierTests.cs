@@ -25,6 +25,7 @@
 //
 
 using System.Text;
+using System.Security.Cryptography;
 
 using MimeKit;
 using MimeKit.Cryptography;
@@ -56,11 +57,118 @@ namespace UnitTests.Cryptography {
 		[Test]
 		public void TestArcHeaderValidationResult ()
 		{
-			var header = new Header (HeaderId.ArcMessageSignature, "i=1; a=rsa-sha256; ...");
+			var header = new Header (HeaderId.ArcMessageSignature, "i=1; t=100; x=200");
 			var result = new ArcHeaderValidationResult (header, ArcSignatureValidationResult.Fail);
 
 			Assert.That (result.Header, Is.EqualTo (header), "Header");
 			Assert.That (result.Signature, Is.EqualTo (ArcSignatureValidationResult.Fail));
+			Assert.That (result.CreationTimestamp, Is.Null);
+			Assert.That (result.ExpirationTimestamp, Is.Null);
+			Assert.That (result.IsExpired, Is.Null);
+		}
+
+		static string ExampleKeyPath => Path.Combine (TestHelper.ProjectDir, "TestData", "dkim", "example.pem");
+
+		// Sign known relaxed header and body octets so x= and l= are covered by real signatures.
+		static MimeMessage CreateDiagnosticMessage (string tags, int prefixLength, out ArcVerifier verifier)
+		{
+			using var key = RSA.Create ();
+			key.ImportFromPem (File.ReadAllText (ExampleKeyPath));
+			string Sign (string text) => Convert.ToBase64String (key.SignData (Encoding.ASCII.GetBytes (text), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1));
+
+			var resolver = new MockDnsResolver ();
+			resolver.Add ("test._domainkey.example.org", "v=DKIM1; p=" + Convert.ToBase64String (key.ExportSubjectPublicKeyInfo ()));
+			verifier = new ArcVerifier (resolver);
+
+			var hash = SHA256.HashData ("abc\r\n"u8.Slice (0, prefixLength));
+			const string common = "i=1; a=rsa-sha256; d=example.org; s=test; ";
+			const string aar = "i=1; example.org; none";
+			string ams = common + "c=relaxed/relaxed; h=from; t=100; " + tags + "bh=" + Convert.ToBase64String (hash) + "; b=";
+			ams += Sign ("from:Sender <sender@example.org>\r\narc-message-signature:" + ams);
+			string seal = common + "cv=none; t=110; b=";
+			seal += Sign ("arc-authentication-results:" + aar + "\r\narc-message-signature:" + ams + "\r\narc-seal:" + seal);
+			string wire = "ARC-Seal: " + seal + "\r\nARC-Message-Signature: " + ams + "\r\nARC-Authentication-Results: " + aar +
+				"\r\nFrom: Sender <sender@example.org>\r\n\r\nabc \t\r\n\r\n";
+			using var stream = new MemoryStream (Encoding.ASCII.GetBytes (wire));
+
+			return MimeMessage.Load (stream);
+		}
+
+		[TestCase ("x=200; ", 200L, true)]
+		[TestCase ("x=4102444800; ", 4102444800L, false)]
+		[TestCase ("", null, false)]
+		[TestCase ("x=2 00; ", null, null)]
+		[TestCase ("x=100; ", null, null)]
+		[TestCase ("x=253402300800; ", null, null)]
+		public async Task TestMessageSignatureExpiration (string tags, long? expiration, bool? expired)
+		{
+			using var message = CreateDiagnosticMessage (tags, 5, out var verifier);
+
+			foreach (var result in new[] { verifier.Verify (message), await verifier.VerifyAsync (message) }) {
+				Assert.That (result.Chain, Is.EqualTo (ArcSignatureValidationResult.Pass), result.MessageSignature.Reason);
+				Assert.That (result.MessageSignature.CreationTimestamp, Is.EqualTo (DateTimeOffset.FromUnixTimeSeconds (100)));
+				Assert.That (result.MessageSignature.ExpirationTimestamp?.ToUnixTimeSeconds (), Is.EqualTo (expiration));
+				Assert.That (result.MessageSignature.IsExpired, Is.EqualTo (expired));
+				Assert.That (result.Seals[0].CreationTimestamp, Is.EqualTo (DateTimeOffset.FromUnixTimeSeconds (110)));
+				Assert.That (result.Seals[0].ExpirationTimestamp, Is.Null);
+				Assert.That (result.Seals[0].IsExpired, Is.Null);
+			}
+
+			verifier.RejectExpiredMessageSignatures = true;
+			foreach (var result in new[] { verifier.Verify (message), await verifier.VerifyAsync (message) }) {
+				var expected = expired == true ? ArcSignatureValidationResult.Fail : ArcSignatureValidationResult.Pass;
+				Assert.That (result.Chain, Is.EqualTo (expected));
+				Assert.That (result.MessageSignature.Signature, Is.EqualTo (expected));
+				Assert.That (result.MessageSignature.Reason, Is.EqualTo (expired == true ? "signature expired" : null));
+				Assert.That (result.ChainErrors, Is.EqualTo (expired == true ? ArcValidationErrors.MessageSignatureValidationFailed : ArcValidationErrors.None));
+				Assert.That (result.Seals[0].Signature, Is.EqualTo (ArcSignatureValidationResult.Pass));
+			}
+		}
+
+		[Test]
+		public async Task TestExpiredMessageSignatureDoesNotMaskMismatch ()
+		{
+			using var message = CreateDiagnosticMessage ("x=200; ", 5, out var verifier);
+			verifier.RejectExpiredMessageSignatures = true;
+			message.From.Clear ();
+
+			foreach (var result in new[] { verifier.Verify (message), await verifier.VerifyAsync (message) }) {
+				Assert.That (result.Chain, Is.EqualTo (ArcSignatureValidationResult.Fail));
+				Assert.That (result.MessageSignature.IsExpired, Is.True);
+				Assert.That (result.MessageSignature.Reason, Is.EqualTo ("signature did not verify"));
+			}
+		}
+
+		[Test]
+		public async Task TestOnlyNewestMessageSignatureCanExpireChain ()
+		{
+			using var message = CreateDiagnosticMessage ("x=200; ", 5, out var verifier);
+			var signer = new DummyArcSigner (ExampleKeyPath, "example.org", "test") { SrvId = "example.org", Timestamp = 300 };
+			signer.Sign (message, new[] { HeaderId.From });
+			verifier.RejectExpiredMessageSignatures = true;
+
+			foreach (var result in new[] { verifier.Verify (message), await verifier.VerifyAsync (message) }) {
+				Assert.That (result.Chain, Is.EqualTo (ArcSignatureValidationResult.Pass));
+				Assert.That (result.Seals, Has.Length.EqualTo (2));
+				Assert.That (result.MessageSignature.CreationTimestamp?.ToUnixTimeSeconds (), Is.EqualTo (300));
+				Assert.That (result.MessageSignature.IsExpired, Is.False);
+			}
+		}
+
+		[TestCase ("l=0; ", 0, false)]
+		[TestCase ("l=2; ", 2, false)]
+		[TestCase ("l=5; ", 5, false)]
+		[TestCase ("l=6; ", 5, true)]
+		public async Task TestMessageSignatureBodyLength (string tags, int prefixLength, bool oversized)
+		{
+			using var message = CreateDiagnosticMessage (tags, prefixLength, out var verifier);
+
+			foreach (var result in new[] { verifier.Verify (message), await verifier.VerifyAsync (message) }) {
+				Assert.That (result.Chain, Is.EqualTo (oversized ? ArcSignatureValidationResult.Fail : ArcSignatureValidationResult.Pass));
+				Assert.That (result.ChainErrors, Is.EqualTo (oversized ? ArcValidationErrors.MessageSignatureValidationFailed : ArcValidationErrors.None));
+				Assert.That (result.MessageSignature.Reason, Is.EqualTo (oversized ? "body length limit exceeds canonicalized body length" : null));
+				Assert.That (result.Seals[0].Signature, Is.EqualTo (ArcSignatureValidationResult.Pass));
+			}
 		}
 
 		[Test]

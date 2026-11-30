@@ -183,87 +183,6 @@ namespace MimeKit.Cryptography {
 			result.Reason = reason;
 		}
 
-		struct NumericTag
-		{
-			public long? Value;
-			bool seen;
-
-			public void Read (ReadOnlySpan<char> digits, int maxDigits)
-			{
-				Value = null;
-
-				if (seen)
-					return;
-
-				seen = true;
-				if (digits.IsEmpty || digits.Length > maxDigits)
-					return;
-
-				long number = 0;
-
-				foreach (char c in digits) {
-					int digit = c - '0';
-
-					if ((uint) digit > 9 || number > (long.MaxValue - digit) / 10)
-						return;
-
-					number = number * 10 + digit;
-				}
-
-				Value = number;
-			}
-
-			public readonly DateTimeOffset? ToTimestamp ()
-			{
-				if (Value.HasValue && Value.Value <= DateTimeOffset.MaxValue.ToUnixTimeSeconds ())
-					return DateTimeOffset.FromUnixTimeSeconds (Value.Value);
-
-				return null;
-			}
-		}
-
-		// The verification parser removes whitespace even within tag values and stops at the
-		// first syntax error. Neither behavior should turn malformed or duplicate evidence into
-		// a timestamp or hide an independently usable tag elsewhere in the signature.
-		static void ReadDiagnostics (string signature, long now, DkimSignatureValidationResult result)
-		{
-			NumericTag creation = default, expiration = default, length = default;
-			var remaining = signature.AsSpan ();
-			var wsp = " \t".AsSpan ();
-
-			while (!remaining.IsEmpty) {
-				int end = remaining.IndexOf (';');
-				var tag = (end == -1 ? remaining : remaining.Slice (0, end)).Trim (wsp);
-				int equals = tag.IndexOf ('=');
-
-				if (equals != -1 && tag.Slice (0, equals).TrimEnd (wsp).Length == 1) {
-					var digits = tag.Slice (equals + 1).TrimStart (wsp);
-
-					switch (tag[0]) {
-					case 't': creation.Read (digits, 12); break;
-					case 'x': expiration.Read (digits, 12); break;
-					case 'l': length.Read (digits, 76); break;
-					}
-				}
-
-				if (end == -1)
-					break;
-
-				remaining = remaining.Slice (end + 1);
-			}
-
-			result.CreationTimestamp = creation.ToTimestamp ();
-
-			if (!creation.Value.HasValue || expiration.Value > creation.Value)
-				result.ExpirationTimestamp = expiration.ToTimestamp ();
-
-			if (result.ExpirationTimestamp.HasValue)
-				result.IsExpired = expiration.Value < now;
-
-			if (length.Value <= int.MaxValue)
-				result.BodyLengthLimit = (int?) length.Value;
-		}
-
 		DkimSignatureInfo? PrepareVerification (FormatOptions options, MimeMessage message, DkimSignatureValidationResult result, long now)
 		{
 			var dkimSignature = result.Header!;
@@ -271,7 +190,14 @@ namespace MimeKit.Cryptography {
 			try {
 				var value = dkimSignature.Value;
 
-				ReadDiagnostics (value, now, result);
+				ReadSignatureDiagnostics (value, out var created, out var expires, out var limit);
+
+				result.CreationTimestamp = created;
+				result.ExpirationTimestamp = expires;
+				result.BodyLengthLimit = limit;
+
+				if (expires.HasValue)
+					result.IsExpired = expires.Value.ToUnixTimeSeconds () < now;
 
 				var parameters = ParseParameterTags (dkimSignature.Id, value);
 				DkimCanonicalizationAlgorithm headerAlgorithm, bodyAlgorithm;
@@ -320,28 +246,17 @@ namespace MimeKit.Cryptography {
 				options = options.Clone ();
 				options.NewLineFormat = NewLineFormat.Dos;
 
-				var hash = message.HashBody (options, signatureAlgorithm, bodyAlgorithm, maxLength, out long canonicalizedLength);
+				var status = VerifyBodyHash (options, message, signatureAlgorithm, bodyAlgorithm, maxLength, bh,
+					out long canonicalizedLength, out var coverage, out var validity, out var reason);
+
 				result.CanonicalizedBodyLength = canonicalizedLength;
 
-				// RFC 6376, Section 3.5: l= MUST NOT exceed the canonicalized length, even if bh= matches.
-				if (maxLength > canonicalizedLength) {
-					if (result.BodyLengthLimit.HasValue)
-						result.BodyCoverage = DkimBodyCoverage.LengthExceedsBody;
+				if (maxLength == -1 || result.BodyLengthLimit.HasValue)
+					result.BodyCoverage = coverage;
 
-					SetResult (result, DkimSignatureStatus.PermError, "body length limit exceeds canonicalized body length");
-					return null;
-				}
-
-				if (maxLength == -1) {
-					result.BodyCoverage = DkimBodyCoverage.Full;
-				} else if (result.BodyLengthLimit.HasValue) {
-					result.BodyCoverage = maxLength == canonicalizedLength ? DkimBodyCoverage.Full : DkimBodyCoverage.Partial;
-				}
-
-				var bodyCheck = CheckBodyHash (hash, bh);
-				if (bodyCheck != DkimCryptographicValidity.Valid) {
-					result.CryptographicValidity = bodyCheck;
-					SetResult (result, DkimSignatureStatus.Fail, "body hash did not verify");
+				if (status != DkimSignatureStatus.Pass) {
+					result.CryptographicValidity = validity;
+					SetResult (result, status, reason);
 					return null;
 				}
 

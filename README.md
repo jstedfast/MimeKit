@@ -1449,8 +1449,11 @@ Just like with verifying DKIM signatures, you will need to implement the `IDnsRe
 interface. To see an example of how to implement this interface, see the DKIM signature verification
 example above.
 
-The `ArcVerifier` works exactly the same as the `DkimVerifier` except that it is not necessary
-to provide a `Header` argument to the `Verify` or `VerifyAsync` method.
+`ArcVerifier` verifies the newest ARC-Message-Signature and the seals in the chain. By default,
+an expired but otherwise valid message signature can pass. To make expiration fail the chain,
+set `RejectExpiredMessageSignatures` to `true`. Seals have a creation time but no expiration.
+A message signature may cover only a prefix of the canonicalized body, but an `l=` claim larger
+than that body always fails validation.
 
 ```csharp
 var verifier = new ArcVerifier (new DnsResolver ());
@@ -1466,6 +1469,9 @@ if ((results.ChainErrors & ArcValidationErrors.DnsTemporaryFailure) != 0)
 
 if (results.MessageSignature?.Reason != null)
     Console.WriteLine ("ARC-Message-Signature: {0}", results.MessageSignature.Reason);
+
+if (results.MessageSignature?.IsExpired == true)
+    Console.WriteLine ("The newest ARC-Message-Signature expired at {0:u}.", results.MessageSignature.ExpirationTimestamp);
 ```
 
 ### Verifying DMARC
