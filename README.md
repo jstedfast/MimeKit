@@ -598,6 +598,8 @@ without building the object tree. For a complete example, see the
 in a compiler-style `file:line:column: severity: message` format.
 
 `HtmlTokenizer`/`HtmlToHtml`, `RtfToText`/`RtfToHtml` and `TnefReader` have similar `ComplianceLogger` properties of their own.
+For HTML encapsulated in RTF, use `RtfToHtml.HtmlComplianceLogger` and `HtmlComplianceOptions` to report
+issues at their positions in the extracted HTML. `RtfToHtml.ComplianceLogger` still reports issues in the RTF source.
 
 ### Creating a Simple Message
 

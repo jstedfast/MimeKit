@@ -28,11 +28,12 @@ using System;
 
 namespace MimeKit.Text {
 	/// <summary>
-	/// Options that control how an <see cref="HtmlTokenizer"/> or <see cref="HtmlToHtml"/> converter reports HTML compliance violations.
+	/// Options that control how HTML tokenizers and converters report HTML compliance violations.
 	/// </summary>
 	/// <remarks>
-	/// These options only have an effect when a <c>ComplianceLogger</c> has been set. When no logger is set,
-	/// no compliance checks are performed at all.
+	/// These options only have an effect when an HTML compliance logger has been set (see
+	/// <see cref="HtmlTokenizer.ComplianceLogger"/>, <see cref="HtmlToHtml.ComplianceLogger"/> and
+	/// <see cref="RtfToHtml.HtmlComplianceLogger"/>).
 	/// </remarks>
 	public class HtmlComplianceOptions
 	{
@@ -42,8 +43,8 @@ namespace MimeKit.Text {
 		/// The default compliance options.
 		/// </summary>
 		/// <remarks>
-		/// <para>An <see cref="HtmlTokenizer"/> or <see cref="HtmlToHtml"/> converter starts out with a copy of these options. Changing them therefore affects
-		/// every tokenizer and converter that is created afterward, which makes this a convenient place to
+		/// <para>Each tokenizer or converter starts out with a copy of these options. Changing them
+		/// therefore affects every tokenizer and converter that is created afterward, which makes this a convenient place to
 		/// apply application-wide configuration at startup.</para>
 		/// <note type="note">These options are not thread-safe. They should be configured once,
 		/// before any tokenizer or converter is created, and not changed afterward.</note>

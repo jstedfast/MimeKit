@@ -70,8 +70,7 @@ namespace MimeKit.Text {
 		int maxColorTableEntries = RtfToText.DefaultLimit;
 		int maxGroupDepth = RtfToText.DefaultLimit;
 		RtfComplianceOptions complianceOptions = RtfComplianceOptions.Default.Clone ();
-		int maxElementDepth = HtmlTokenizer.DefaultMaxElementDepth;
-		HtmlNoScriptHandling noScriptHandling = HtmlNoScriptHandling.Unwrap;
+		readonly HtmlToHtml extractedHtml = new HtmlToHtml ();
 
 		/// <summary>
 		/// Initialize a new instance of the <see cref="RtfToHtml"/> class.
@@ -167,7 +166,8 @@ namespace MimeKit.Text {
 		/// </remarks>
 		/// <value>The html tag callback.</value>
 		public HtmlTagCallback? HtmlTagCallback {
-			get; set;
+			get { return extractedHtml.HtmlTagCallback; }
+			set { extractedHtml.HtmlTagCallback = value; }
 		}
 
 		/// <summary>
@@ -231,13 +231,8 @@ namespace MimeKit.Text {
 		/// <paramref name="value"/> is not a valid <see cref="HtmlNoScriptHandling"/> value.
 		/// </exception>
 		public HtmlNoScriptHandling NoScriptHandling {
-			get { return noScriptHandling; }
-			set {
-				if (value < HtmlNoScriptHandling.Unwrap || value > HtmlNoScriptHandling.ScriptingDisabled)
-					throw new ArgumentOutOfRangeException (nameof (value));
-
-				noScriptHandling = value;
-			}
+			get { return extractedHtml.NoScriptHandling; }
+			set { extractedHtml.NoScriptHandling = value; }
 		}
 
 		/// <summary>
@@ -251,7 +246,8 @@ namespace MimeKit.Text {
 		/// </remarks>
 		/// <value><see langword="true" /> if the converter should only output an HTML fragment; otherwise, <see langword="false" />.</value>
 		public bool OutputHtmlFragment {
-			get; set;
+			get { return extractedHtml.OutputHtmlFragment; }
+			set { extractedHtml.OutputHtmlFragment = value; }
 		}
 
 		/// <summary>
@@ -316,17 +312,76 @@ namespace MimeKit.Text {
 		/// tokenizing HTML extracted from the RTF (see <see cref="HtmlToHtml.MaxElementDepth"/>).</para>
 		/// <para>This only applies when <see cref="ExtractEncapsulatedHtml"/> is <see langword="true" /> and the
 		/// document encapsulates HTML. Consecutive nested elements that are identical share a single entry, so
-		/// arbitrarily deep nesting of the same element does not count towards this limit. If a start tag exceeds
-		/// this limit, then it is the last tag passed to the <see cref="HtmlTagCallback"/> and the remainder of the
-		/// extracted HTML is written to the output as encoded text.</para>
+		/// arbitrarily deep nesting of the same element does not count towards this limit. By default, if a start
+		/// tag exceeds this limit, it is the last tag passed to the <see cref="HtmlTagCallback"/> and the remaining
+		/// extracted HTML is written as encoded text. See <see cref="LimitExceededBehavior"/>.</para>
 		/// </remarks>
 		/// <value>The maximum element depth.</value>
 		/// <exception cref="System.ArgumentOutOfRangeException">
 		/// <paramref name="value"/> is less than <c>1</c>.
 		/// </exception>
 		public int MaxElementDepth {
-			get { return maxElementDepth; }
-			set { maxElementDepth = RtfToText.ValidateLimit (value); }
+			get { return extractedHtml.MaxElementDepth; }
+			set { extractedHtml.MaxElementDepth = value; }
+		}
+
+		/// <summary>
+		/// Get or set whether to track formatting that a browser may reconstruct in extracted HTML.
+		/// </summary>
+		/// <remarks>
+		/// Applies <see cref="HtmlToHtml.EnableFormattingRecovery"/> when converting encapsulated HTML.
+		/// It does not affect the rendering of RTF formatting.
+		/// </remarks>
+		/// <value><see langword="true"/> to enable formatting recovery; otherwise, <see langword="false"/> (the default).</value>
+		public bool EnableFormattingRecovery {
+			get { return extractedHtml.EnableFormattingRecovery; }
+			set { extractedHtml.EnableFormattingRecovery = value; }
+		}
+
+		/// <summary>
+		/// Get or set how the converter handles a structural limit in extracted HTML.
+		/// </summary>
+		/// <remarks>
+		/// By default, the remaining visible HTML is written as literal text. With
+		/// <see cref="HtmlLimitExceededBehavior.Throw"/>, conversion stops with a <see cref="FormatException"/>
+		/// and output already written is not rolled back. This setting does not affect RTF limits.
+		/// </remarks>
+		/// <value>The behavior to use when the HTML element depth or formatting recovery limit is exceeded.</value>
+		/// <exception cref="ArgumentOutOfRangeException">
+		/// <paramref name="value"/> is not a defined behavior.
+		/// </exception>
+		public HtmlLimitExceededBehavior LimitExceededBehavior {
+			get { return extractedHtml.LimitExceededBehavior; }
+			set { extractedHtml.LimitExceededBehavior = value; }
+		}
+
+		/// <summary>
+		/// Get or set the logger for compliance violations in extracted HTML.
+		/// </summary>
+		/// <remarks>
+		/// Issue locations refer to the extracted HTML, not the RTF source. To report violations
+		/// in the RTF itself, use <see cref="ComplianceLogger"/>.
+		/// </remarks>
+		/// <value>The HTML compliance logger, or <see langword="null"/> (the default) to disable HTML diagnostics.</value>
+		public IHtmlComplianceLogger? HtmlComplianceLogger {
+			get { return extractedHtml.ComplianceLogger; }
+			set { extractedHtml.ComplianceLogger = value; }
+		}
+
+		/// <summary>
+		/// Get or set the options for reporting compliance violations in extracted HTML.
+		/// </summary>
+		/// <remarks>
+		/// These options only apply when <see cref="HtmlComplianceLogger"/> is set.
+		/// Per-violation counts restart for each extracted HTML document.
+		/// </remarks>
+		/// <value>The HTML compliance options.</value>
+		/// <exception cref="ArgumentNullException">
+		/// <paramref name="value"/> is <see langword="null"/>.
+		/// </exception>
+		public HtmlComplianceOptions HtmlComplianceOptions {
+			get { return extractedHtml.ComplianceOptions; }
+			set { extractedHtml.ComplianceOptions = value; }
 		}
 
 		/// <summary>
@@ -335,9 +390,8 @@ namespace MimeKit.Text {
 		/// <remarks>
 		/// <para>Gets or sets the logger to use for reporting RTF compliance violations.</para>
 		/// <para>Violations are reported as they are encountered during <see cref="Convert(TextReader, TextWriter)"/>.
-		/// When the value is <see langword="null" /> (the default), no compliance checks are performed.</para>
-		/// <para>Only the RTF itself is checked; HTML that is extracted from the document (see
-		/// <see cref="ExtractEncapsulatedHtml"/>) is not.</para>
+		/// When the value is <see langword="null" /> (the default), no RTF compliance checks are performed.</para>
+		/// <para>To report issues in extracted HTML, use <see cref="HtmlComplianceLogger"/>.</para>
 		/// </remarks>
 		/// <value>The RTF compliance logger.</value>
 		public IRtfComplianceLogger? ComplianceLogger {
@@ -1022,15 +1076,8 @@ namespace MimeKit.Text {
 		// The encapsulated HTML is just as untrusted as any other HTML, so it is filtered by the same logic as HtmlToHtml.
 		void ConvertExtractedHtml (TextReader reader, TextWriter writer)
 		{
-			var converter = new HtmlToHtml {
-				OutputHtmlFragment = OutputHtmlFragment,
-				NoScriptHandling = NoScriptHandling,
-				MaxElementDepth = maxElementDepth,
-				HtmlTagCallback = HtmlTagCallback
-			};
-
 			WriteHeader (writer);
-			converter.ConvertHtml (reader, writer);
+			extractedHtml.ConvertHtml (reader, writer);
 			WriteFooter (writer);
 		}
 
@@ -1048,6 +1095,10 @@ namespace MimeKit.Text {
 		/// <para><paramref name="reader"/> is <see langword="null"/>.</para>
 		/// <para>-or-</para>
 		/// <para><paramref name="writer"/> is <see langword="null"/>.</para>
+		/// </exception>
+		/// <exception cref="FormatException">
+		/// A structural limit was exceeded in extracted HTML and <see cref="LimitExceededBehavior"/>
+		/// is <see cref="HtmlLimitExceededBehavior.Throw"/>.
 		/// </exception>
 		public override void Convert (TextReader reader, TextWriter writer)
 		{

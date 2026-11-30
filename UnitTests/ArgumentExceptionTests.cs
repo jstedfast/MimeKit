@@ -158,9 +158,18 @@ namespace UnitTests {
 		{
 			var tokenizer = new HtmlTokenizer (TextReader.Null);
 			var converter = new HtmlToHtml ();
+			var rtf = new RtfToHtml ();
 
 			Assert.Throws<ArgumentOutOfRangeException> (() => tokenizer.LimitExceededBehavior = (HtmlLimitExceededBehavior) value);
 			Assert.Throws<ArgumentOutOfRangeException> (() => converter.LimitExceededBehavior = (HtmlLimitExceededBehavior) value);
+			Assert.Throws<ArgumentOutOfRangeException> (() => rtf.LimitExceededBehavior = (HtmlLimitExceededBehavior) value);
+		}
+
+		[Test]
+		public void TestRtfToHtmlNullHtmlComplianceOptions ()
+		{
+			var converter = new RtfToHtml ();
+			Assert.Throws<ArgumentNullException> (() => converter.HtmlComplianceOptions = null);
 		}
 
 		[TestCase ("")]

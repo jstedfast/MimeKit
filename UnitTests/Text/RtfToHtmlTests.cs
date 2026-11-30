@@ -93,6 +93,10 @@ namespace UnitTests.Text {
 			Assert.That (converter.MaxColorTableEntries, Is.EqualTo (4096), "MaxColorTableEntries");
 			Assert.That (converter.ComplianceLogger, Is.Null, "ComplianceLogger");
 			Assert.That (converter.ComplianceOptions.MaxIssuesPerViolation, Is.EqualTo (0), "MaxIssuesPerViolation");
+			Assert.That (converter.HtmlComplianceLogger, Is.Null);
+			Assert.That (converter.HtmlComplianceOptions, Is.Not.SameAs (HtmlComplianceOptions.Default));
+			Assert.That (converter.EnableFormattingRecovery, Is.False);
+			Assert.That (converter.LimitExceededBehavior, Is.EqualTo (HtmlLimitExceededBehavior.LiteralText));
 			Assert.That (converter.MaxGroupDepth, Is.EqualTo (4096), "MaxGroupDepth");
 			Assert.That (converter.MaxElementDepth, Is.EqualTo (4096), "MaxElementDepth");
 		}
@@ -580,6 +584,65 @@ namespace UnitTests.Text {
 			var html = Convert (Encapsulate ("<div><span><b><i>x<img src=x onerror=alert(1)></i></b>"), c => c.MaxElementDepth = 3);
 
 			Assert.That (html, Is.EqualTo ("<div><span><b><i>x&lt;img src=x onerror=alert(1)&gt;&lt;/i&gt;&lt;/b&gt;"));
+		}
+
+		[Test]
+		public void TestExtractFormattingRecovery ()
+		{
+			const string tail = "<p>footer</p>";
+			var rtf = Encapsulate ("<font><p><custom-note></font>" + tail);
+			var converter = new RtfToHtml { OutputHtmlFragment = true };
+
+			Assert.That (converter.Convert (rtf), Does.EndWith (tail));
+			converter.EnableFormattingRecovery = true;
+			Assert.That (converter.Convert (rtf), Does.EndWith (HtmlUtils.HtmlEncode (tail)));
+			converter.LimitExceededBehavior = HtmlLimitExceededBehavior.Throw;
+			Assert.Throws<FormatException> (() => converter.Convert (rtf));
+		}
+
+		[Test]
+		public void TestExtractDepthLimitReportsBeforeThrowing ()
+		{
+			var logger = new TestHtmlComplianceLogger ();
+			var converter = new RtfToHtml {
+				MaxElementDepth = 1,
+				LimitExceededBehavior = HtmlLimitExceededBehavior.Throw,
+				HtmlComplianceLogger = logger
+			};
+
+			Assert.Throws<FormatException> (() => converter.Convert (Encapsulate ("<div><span>tail")));
+			Assert.That (logger.Issues, Is.EqualTo (new[] {
+				new HtmlComplianceIssue (HtmlComplianceViolation.ElementDepthLimitExceeded, 10, 1, 11)
+			}));
+		}
+
+		[Test]
+		public void TestExtractHtmlComplianceOptions ()
+		{
+			var htmlLogger = new TestHtmlComplianceLogger ();
+			var rtfLogger = new TestRtfComplianceLogger ();
+			var converter = new RtfToHtml {
+				ComplianceLogger = rtfLogger,
+				HtmlComplianceLogger = htmlLogger,
+				HtmlComplianceOptions = new HtmlComplianceOptions { MaxIssuesPerViolation = 1 }
+			};
+			var rtf = Encapsulate ("&#0;&#0;&#0;") + "}";
+
+			for (int i = 0; i < 2; i++) {
+				converter.Convert (rtf);
+				Assert.That (htmlLogger.Issues, Is.EqualTo (new[] {
+					new HtmlComplianceIssue (HtmlComplianceViolation.NullCharacterReference, 0, 1, 1),
+					new HtmlComplianceIssue (HtmlComplianceViolation.TooManyComplianceIssues, 4, 1, 5)
+				}));
+				Assert.That (rtfLogger.Issues.Select (issue => issue.Violation), Is.EqualTo (new[] { RtfComplianceViolation.UnbalancedGroupEnd }));
+				htmlLogger.Issues.Clear ();
+				rtfLogger.Issues.Clear ();
+			}
+
+			converter.ExtractEncapsulatedHtml = false;
+			converter.Convert (rtf);
+			Assert.That (htmlLogger.Issues, Is.Empty);
+			Assert.That (rtfLogger.Issues, Is.Not.Empty);
 		}
 
 		[Test]
