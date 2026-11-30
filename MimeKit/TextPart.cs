@@ -167,6 +167,8 @@ namespace MimeKit {
 				return "plain";
 			case TextFormat.Html:
 				return "html";
+			case TextFormat.Markdown:
+				return "markdown";
 			default:
 				throw new ArgumentOutOfRangeException (nameof (format));
 			}
@@ -229,6 +231,8 @@ namespace MimeKit {
 						}
 					} else if (ContentType.MediaSubtype.Equals ("html", StringComparison.OrdinalIgnoreCase)) {
 						return TextFormat.Html;
+					} else if (ContentType.MediaSubtype.Equals ("markdown", StringComparison.OrdinalIgnoreCase)) {
+						return TextFormat.Markdown;
 					} else if (ContentType.MediaSubtype.Equals ("rtf", StringComparison.OrdinalIgnoreCase)) {
 						return TextFormat.RichText;
 					} else if (ContentType.MediaSubtype.Equals ("enriched", StringComparison.OrdinalIgnoreCase)) {
@@ -306,6 +310,24 @@ namespace MimeKit {
 				CheckDisposed ();
 
 				return ContentType.IsMimeType ("text", "html");
+			}
+		}
+
+		/// <summary>
+		/// Get whether this text part contains Markdown.
+		/// </summary>
+		/// <remarks>
+		/// Checks whether the text part's Content-Type is <c>text/markdown</c>.
+		/// </remarks>
+		/// <value><see langword="true" /> if the part contains Markdown; otherwise, <see langword="false" />.</value>
+		/// <exception cref="System.ObjectDisposedException">
+		/// The <see cref="TextPart"/> has been disposed.
+		/// </exception>
+		public bool IsMarkdown {
+			get {
+				CheckDisposed ();
+
+				return ContentType.IsMimeType ("text", "markdown");
 			}
 		}
 
@@ -416,6 +438,7 @@ namespace MimeKit {
 			case TextFormat.Plain:    return IsPlain;
 			case TextFormat.Flowed:   return IsFlowed;
 			case TextFormat.Html:     return IsHtml;
+			case TextFormat.Markdown: return IsMarkdown;
 			case TextFormat.Enriched: return IsEnriched;
 			case TextFormat.RichText: return IsRichText;
 			default: return false;

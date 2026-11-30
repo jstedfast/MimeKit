@@ -721,7 +721,7 @@ namespace MimeKit.Text {
 			return true;
 		}
 
-		static bool IsVoidElement (HtmlTagId id, string name)
+		internal static bool IsVoidElement (HtmlTagId id, string name)
 		{
 			switch (id) {
 			case HtmlTagId.BaseFont:

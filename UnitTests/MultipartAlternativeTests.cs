@@ -82,6 +82,26 @@ namespace UnitTests {
 		}
 
 		[Test]
+		public void TestMarkdownBody ()
+		{
+			var html = new TextPart (TextFormat.Html) { Text = "<b>html</b>" };
+			using var message = new MimeMessage { Body = html };
+
+			Assert.That (message.GetTextBody (TextFormat.Markdown), Is.Null);
+
+			var alternative = new MultipartAlternative { html };
+			message.Body = alternative;
+
+			Assert.That (alternative.GetTextBody (TextFormat.Markdown), Is.Null);
+
+			alternative.Add (new TextPart (TextFormat.Markdown) { Text = "**markdown**" });
+
+			Assert.That (message.GetTextBody (TextFormat.Markdown), Is.EqualTo ("**markdown**"));
+			Assert.That (alternative.GetTextBody (TextFormat.Markdown), Is.EqualTo ("**markdown**"));
+			Assert.That (message.HtmlBody, Is.EqualTo (html.Text));
+		}
+
+		[Test]
 		public void TestGetTextBodyNestedAlternatives ()
 		{
 			var alternative = new MultipartAlternative ();

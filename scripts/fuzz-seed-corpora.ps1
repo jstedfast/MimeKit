@@ -272,7 +272,7 @@ foreach ($name in $Targets) {
                 $seeds.Add([System.IO.File]::ReadAllBytes($file.FullName))
             }
 
-            foreach ($test in "TextToHtmlTests.cs", "TextToFlowedTests.cs", "FlowedToTextTests.cs", "FlowedToHtmlTests.cs", "TextToTextTests.cs", "UrlScannerTests.cs") {
+            foreach ($test in "TextToHtmlTests.cs", "TextToFlowedTests.cs", "FlowedToTextTests.cs", "FlowedToHtmlTests.cs", "TextToTextTests.cs", "HtmlToMarkdownTests.cs", "UrlScannerTests.cs") {
                 $path = Join-Path $RepoRoot "UnitTests" "Text" $test
 
                 if (Test-Path $path) {

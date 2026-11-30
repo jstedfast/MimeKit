@@ -390,6 +390,26 @@ and suppressed content; the output limit includes generated indentation, URLs an
 The literal header and footer are excluded from these length limits. Exceeding a limit throws
 `FormatException`; a streaming destination may already contain partial output.
 
+### Converting HTML to Markdown
+
+Use `HtmlToMarkdown` for CommonMark output with GitHub Flavored Markdown tables and strikethrough:
+
+```csharp
+var converter = new MimeKit.Text.HtmlToMarkdown ();
+string markdown = converter.Convert ("<h1>Hello</h1><p>Visit <a href=\"/news\">News</a>.</p>");
+// "# Hello\n\nVisit [News](/news).\n"
+```
+
+The converter also accepts streams and reader/writer pairs. It wraps prose at 78 Unicode scalar
+values by default (`MaxLineLength = 0` disables wrapping) and writes LF line endings. Use `ImageMode`
+to keep images, keep only their alt text, or omit them. Link and image destinations are not fetched,
+resolved, or checked for safe schemes. Apply your own URI policy before rendering the result.
+For untrusted HTML, `MaxElementDepth`, `MaxInputLength` and `MaxOutputLength` bound the conversion;
+exceeding a limit throws `FormatException`.
+
+To select an existing `text/markdown` MIME body, use `message.GetTextBody (TextFormat.Markdown)`.
+This looks up the part without converting another format; it returns `null` if there is no match.
+
 ### Converting Enriched Text to HTML
 
 Use `MimeKit.Text.EnrichedToHtml` to convert RFC 1896 `text/enriched` content:

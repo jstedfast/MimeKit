@@ -67,7 +67,17 @@ namespace UnitTests {
 		{
 			TextPart text;
 
+			text = new TextPart (TextFormat.Markdown);
+			Assert.That (text.ContentType.MimeType, Is.EqualTo ("text/markdown"));
+
+			text.ContentType.MediaSubtype = "MARKDOWN";
+			Assert.That (text.IsMarkdown, Is.True);
+			Assert.That (text.IsPlain, Is.False);
+			Assert.That (text.IsFormat (TextFormat.Markdown), Is.True);
+			Assert.That (text.Format, Is.EqualTo (TextFormat.Markdown));
+
 			text = new TextPart (TextFormat.Html);
+			Assert.That (text.IsMarkdown, Is.False);
 			Assert.That (text.IsHtml, Is.True, "IsHtml");
 			Assert.That (text.IsPlain, Is.False, "IsPlain");
 			Assert.That (text.IsFlowed, Is.False, "IsFlowed");

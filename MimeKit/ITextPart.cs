@@ -110,6 +110,20 @@ namespace MimeKit {
 		}
 
 		/// <summary>
+		/// Get whether this text part contains Markdown.
+		/// </summary>
+		/// <remarks>
+		/// Checks whether the text part's Content-Type is <c>text/markdown</c>.
+		/// </remarks>
+		/// <value><see langword="true" /> if the part contains Markdown; otherwise, <see langword="false" />.</value>
+		/// <exception cref="System.ObjectDisposedException">
+		/// The <see cref="ITextPart"/> has been disposed.
+		/// </exception>
+		bool IsMarkdown {
+			get;
+		}
+
+		/// <summary>
 		/// Get whether this text part contains plain text.
 		/// </summary>
 		/// <remarks>

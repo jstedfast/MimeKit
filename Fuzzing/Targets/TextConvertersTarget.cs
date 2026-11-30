@@ -75,7 +75,39 @@ namespace MimeKit.Fuzzing.Targets {
 			var flowedToHtml = new FlowedToHtml { OutputHtmlFragment = fragment, DeleteSpace = deleteSpace, HtmlTagCallback = CreateCallback (mode) };
 			CheckHtml (CheckConverter (flowedToHtml, input, text, 64, 256), fragment, mode, "FlowedToHtml");
 
+			CheckMarkdown (input, text, selector);
 			CheckFlowedRoundTrip (text);
+		}
+
+		static void CheckMarkdown (byte[] input, string text, uint selector)
+		{
+			var converter = new HtmlToMarkdown {
+				InputEncoding = Fuzz.Latin1,
+				OutputEncoding = Fuzz.Utf8,
+				DetectEncodingFromByteOrderMark = false,
+				OutputLinkUrls = (selector & 1) != 0,
+				SkipFragmentLinks = (selector & 2) != 0,
+				ImageMode = (MarkdownImageMode) ((selector >> 2) % 3),
+				HardBreak = (MarkdownHardBreak) ((selector >> 4) & 1),
+				MaxLineLength = (int) ((selector >> 5) & 127),
+				MaxElementDepth = 128,
+				MaxOutputLength = 1 << 20
+			};
+
+			static (string? Output, string? Error) Run (Func<string> convert)
+			{
+				try {
+					return (convert (), null);
+				} catch (FormatException ex) {
+					return (null, ex.Message);
+				}
+			}
+
+			var result = Run (() => converter.Convert (text));
+			Fuzz.Check (Run (() => Convert (converter, new OneCharTextReader (text))) == result, "HtmlToMarkdown string vs one char at a time");
+			Fuzz.Check (Run (() => Convert (converter, input)) == result, "HtmlToMarkdown string vs Stream");
+			if (result.Output is string output)
+				Fuzz.Check (output.Length == 0 || output[output.Length - 1] == '\n', "HtmlToMarkdown omitted the final LF");
 		}
 
 		static string CheckConverter (TextConverter converter, byte[] input, string text, int factor, int slack)

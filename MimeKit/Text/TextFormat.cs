@@ -66,5 +66,10 @@ namespace MimeKit.Text {
 		/// The rich text format.
 		/// </summary>
 		RichText,
+
+		/// <summary>
+		/// The Markdown text format.
+		/// </summary>
+		Markdown,
 	}
 }

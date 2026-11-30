@@ -377,6 +377,20 @@ namespace UnitTests {
 		}
 
 		[Test]
+		public void TestHtmlToMarkdownArguments ()
+		{
+			var converter = new HtmlToMarkdown ();
+			Assert.Throws<ArgumentNullException> (() => converter.Convert ((TextReader) null, TextWriter.Null));
+			Assert.Throws<ArgumentNullException> (() => converter.Convert (TextReader.Null, (TextWriter) null));
+			Assert.Throws<ArgumentOutOfRangeException> (() => converter.MaxElementDepth = 0);
+			Assert.Throws<ArgumentOutOfRangeException> (() => converter.MaxInputLength = 0);
+			Assert.Throws<ArgumentOutOfRangeException> (() => converter.MaxOutputLength = 0);
+			Assert.Throws<ArgumentOutOfRangeException> (() => converter.MaxLineLength = -1);
+			Assert.Throws<ArgumentOutOfRangeException> (() => converter.ImageMode = (MarkdownImageMode) 3);
+			Assert.Throws<ArgumentOutOfRangeException> (() => converter.HardBreak = (MarkdownHardBreak) (-1));
+		}
+
+		[Test]
 		public void TestHtmlToTextArguments ()
 		{
 			var converter = new HtmlToText ();
