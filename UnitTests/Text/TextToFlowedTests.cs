@@ -102,6 +102,27 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestSignatureSeparators ()
+		{
+			const string text = "Body  \n-- \nAlice\n>>-- \n>> Bob\n> > -- \n--  \n -- \n";
+			const string expected = "Body\n-- \nAlice\n>> -- \n>> Bob\n>> -- \n--\n  --\n";
+			var converter = new TextToFlowed ();
+
+			Assert.That (converter.Convert (text), Is.EqualTo (expected.ReplaceLineEndings ()));
+		}
+
+		[Test]
+		public void TestWrappingDoesNotCreateSignatureSeparator ()
+		{
+			var word = new string ('x', 76);
+			var text = "-- " + word + Environment.NewLine;
+			var flowed = new TextToFlowed ().Convert (text);
+
+			Assert.That (flowed, Is.EqualTo ("--  " + Environment.NewLine + word + Environment.NewLine));
+			Assert.That (new FlowedToText { DeleteSpace = true }.Convert (flowed), Is.EqualTo (text));
+		}
+
+		[Test]
 		public void TestSpaceStuffingFromLine ()
 		{
 			string expected = "My favorite James Bond movie is" + Environment.NewLine +

@@ -145,18 +145,20 @@ namespace MimeKit.Text {
 			while ((line = reader.ReadLine ()) != null) {
 				var unquoted = Unquote (line.AsSpan (), out int quoteDepth);
 
+				// A signature separator is either bare or quoted with optional stuffing (RFC 3676, section 4.3).
+				bool isSignatureSeparator = unquoted.SequenceEqual ("-- ".AsSpan ());
+
 				// if there is a leading space, it was stuffed
 				if (quoteDepth == 0 && unquoted.Length > 0 && unquoted[0] == ' ')
 					unquoted = unquoted.Slice (1);
 
 				if (paraQuoteDepth == -1) {
 					paraQuoteDepth = quoteDepth;
-				} else if (quoteDepth != paraQuoteDepth) {
-					// Note: according to rfc3676, when a folded line has a different quote
-					// depth than the previous line, then quote-depth rules win and we need
-					// to treat this as a new paragraph.
+				} else if (quoteDepth != paraQuoteDepth || isSignatureSeparator) {
+					// A change of quote depth or a signature separator ends the preceding paragraph.
 					if (paraQuoteDepth > 0)
 						writer.Write (new string ('>', paraQuoteDepth) + " ");
+
 					writer.WriteLine (para);
 					paraQuoteDepth = quoteDepth;
 					para.Length = 0;
@@ -164,10 +166,10 @@ namespace MimeKit.Text {
 
 				para.Append (unquoted);
 
-				if (unquoted.Length == 0 || unquoted[unquoted.Length - 1] != ' ') {
-					// when a line does not end with a space, then the paragraph has ended
+				if (isSignatureSeparator || unquoted.Length == 0 || unquoted[unquoted.Length - 1] != ' ') {
 					if (paraQuoteDepth > 0)
 						writer.Write (new string ('>', paraQuoteDepth) + " ");
+
 					writer.WriteLine (para);
 					paraQuoteDepth = -1;
 					para.Length = 0;
@@ -181,6 +183,7 @@ namespace MimeKit.Text {
 			if (para.Length > 0) {
 				if (paraQuoteDepth > 0)
 					writer.Write (new string ('>', paraQuoteDepth) + " ");
+
 				writer.Write (para);
 			}
 

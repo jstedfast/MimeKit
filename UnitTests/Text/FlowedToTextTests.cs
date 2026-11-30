@@ -90,6 +90,26 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestSignatureSeparators ([Values (false, true)] bool deleteSpace)
+		{
+			const string flowed = "Body \n-- \nAlice\n>> quoted \n>>-- \n>> Bob\n>> -- ";
+			var space = deleteSpace ? "" : " ";
+			var expected = $"Body{space}\n-- \nAlice\n>> quoted{space}\n>> -- \n>> Bob\n>> -- \n";
+			var converter = new FlowedToText { DeleteSpace = deleteSpace };
+
+			Assert.That (converter.Convert (flowed), Is.EqualTo (expected.ReplaceLineEndings ()));
+		}
+
+		[Test]
+		public void TestSimilarLinesStillFlow ()
+		{
+			const string flowed = "--  \nfirst\n--- \nsecond\n -- \nthird\n";
+			var converter = new FlowedToText { DeleteSpace = true };
+
+			Assert.That (converter.Convert (flowed), Is.EqualTo ("-- first\n---second\n--third\n".ReplaceLineEndings ()));
+		}
+
+		[Test]
 		public void TestQuotedFlowedToText ()
 		{
 			string expected = "> Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!" + Environment.NewLine +

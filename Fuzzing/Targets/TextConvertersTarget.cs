@@ -215,9 +215,8 @@ namespace MimeKit.Fuzzing.Targets {
 			Fuzz.Check (AllowedSchemes.Any (s => s.Equals (scheme, StringComparison.OrdinalIgnoreCase)), $"{name} wrote an href with an unexpected scheme: {Fuzz.Escape (href)}");
 		}
 
-		// TextToFlowed soft-breaks long lines with an extra trailing space (i.e. DelSp=yes), trims trailing spaces
-		// (RFC 3676 section 4.1) and normalizes quote markers to ">>> ", so FlowedToText with DeleteSpace should
-		// reproduce the input lines with those normalizations applied.
+		// TextToFlowed uses DelSp=yes, normalizes quote markers to ">>> " and trims trailing spaces
+		// except on signature separators. The round trip should preserve everything else.
 		static void CheckFlowedRoundTrip (string text)
 		{
 			var flowed = new TextToFlowed ().Convert (text);
@@ -226,18 +225,21 @@ namespace MimeKit.Fuzzing.Targets {
 			var actual = ReadLines (output);
 
 			foreach (var line in ReadLines (text)) {
-				var trimmed = line.TrimEnd (' ');
 				int index = 0, depth = 0;
 
-				while (index < trimmed.Length && trimmed[index] == '>') {
+				while (index < line.Length && line[index] == '>') {
 					depth++;
 					index++;
 
-					if (index < trimmed.Length && trimmed[index] == ' ')
+					if (index < line.Length && line[index] == ' ')
 						index++;
 				}
 
-				expected.Add (depth > 0 ? new string ('>', depth) + " " + trimmed.Substring (index) : trimmed);
+				var content = line.Substring (index);
+				if (content != "-- ")
+					content = content.TrimEnd (' ');
+
+				expected.Add (depth > 0 ? new string ('>', depth) + " " + content : content);
 			}
 
 			Fuzz.Check (actual.Count == expected.Count, $"FlowedToText (TextToFlowed (text)) has {actual.Count} lines, expected {expected.Count}");

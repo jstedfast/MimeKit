@@ -204,8 +204,11 @@ namespace MimeKit.Text {
 			flowed = new StringBuilder (MaxLineLength);
 
 			while ((line = reader.ReadLine ()) != null) {
-				// Trim spaces before user-inserted hard line breaks.
-				var unquoted = Unquote (line.AsSpan ().TrimEnd (' '), out var quoteDepth);
+				var unquoted = Unquote (line.AsSpan (), out var quoteDepth);
+
+				// Trim trailing spaces except for the signature separator (RFC 3676, section 4.3).
+				if (!unquoted.SequenceEqual ("-- ".AsSpan ()))
+					unquoted = unquoted.TrimEnd (' ');
 
 				// Ensure all lines (fixed and flowed) are 78 characters or fewer in
 				// length, counting any trailing space as well as a space added as
