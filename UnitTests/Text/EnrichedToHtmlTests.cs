@@ -194,7 +194,7 @@ namespace UnitTests.Text {
 			converter.Header = "<header>";
 			converter.Footer = "<footer>";
 			converter.OutputHtmlFragment = true;
-			Assert.That (converter.Convert ("x"), Is.EqualTo ("&lt;header&gt;<br/>" + Prefix + "<div>x</div>" + Suffix + "&lt;footer&gt;<br/>"));
+			Assert.That (converter.Convert ("x"), Is.EqualTo ("<div dir=\"auto\">&lt;header&gt;</div>" + Prefix + "<div>x</div>" + Suffix + "<div dir=\"auto\">&lt;footer&gt;</div>"));
 			converter.HeaderFormat = converter.FooterFormat = HeaderFooterFormat.Html;
 			Assert.That (converter.Convert ("x"), Is.EqualTo ("<header>" + Prefix + "<div>x</div>" + Suffix + "<footer>"));
 		}

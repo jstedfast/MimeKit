@@ -69,7 +69,7 @@ namespace MimeKit.Fuzzing.Targets {
 			CheckConverter (new TextToFlowed (), input, text, 4, 256);
 			CheckConverter (new FlowedToText { DeleteSpace = deleteSpace }, input, text, 2, 64);
 
-			var textToHtml = new TextToHtml { OutputHtmlFragment = fragment, HtmlTagCallback = CreateCallback (mode) };
+			var textToHtml = new TextToHtml { OutputHtmlFragment = fragment, PreserveWhitespace = (selector & 16) != 0, HtmlTagCallback = CreateCallback (mode) };
 			CheckHtml (CheckConverter (textToHtml, input, text, 64, 256), fragment, mode, "TextToHtml");
 
 			var flowedToHtml = new FlowedToHtml { OutputHtmlFragment = fragment, DeleteSpace = deleteSpace, HtmlTagCallback = CreateCallback (mode) };
@@ -201,8 +201,11 @@ namespace MimeKit.Fuzzing.Targets {
 				switch (tagName) {
 				case "html":
 				case "body":
-				case "p":
 					CheckNoAttributes (tag, name);
+					break;
+				case "div" when name == "TextToHtml":
+				case "p" when name == "FlowedToHtml":
+					Fuzz.Check (tag.Attributes.Count == 1 && tag.Attributes[0].Name == "dir" && tag.Attributes[0].Value == "auto", $"{name} wrote a <{tagName}> without dir=\"auto\"");
 					break;
 				case "blockquote":
 					CheckNoAttributes (tag, name);

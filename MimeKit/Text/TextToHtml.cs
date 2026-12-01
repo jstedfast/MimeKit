@@ -33,7 +33,8 @@ namespace MimeKit.Text {
 	/// A text to HTML converter.
 	/// </summary>
 	/// <remarks>
-	/// Used to convert plain text into HTML.
+	/// Each nonempty line is written as a <c>&lt;div dir="auto"&gt;</c> so the renderer can
+	/// determine its text direction. Empty lines are written as <c>&lt;br/&gt;</c>.
 	/// </remarks>
 	/// <example>
 	/// <code language="c#" source="Examples\MimeVisitorExamples.cs" region="HtmlPreviewVisitor" />
@@ -41,6 +42,8 @@ namespace MimeKit.Text {
 	public class TextToHtml : TextConverter
 	{
 		readonly UrlScanner scanner;
+
+		internal static HtmlAttributeCollection AutoDirection { get; } = new HtmlAttributeCollection (new[] { new HtmlAttribute (HtmlAttributeId.Dir, "auto") });
 
 		/// <summary>
 		/// Initialize a new instance of the <see cref="TextToHtml"/> class.
@@ -129,6 +132,19 @@ namespace MimeKit.Text {
 			get; set;
 		}
 
+		/// <summary>
+		/// Get or set whether to preserve spacing in the rendered HTML.
+		/// </summary>
+		/// <remarks>
+		/// Preserves leading, repeated and trailing spaces using nonbreaking spaces and expands
+		/// each tab to four spaces. Single spaces between words remain breakable. This also applies
+		/// to plain-text headers and footers, but does not change hyperlink targets.
+		/// </remarks>
+		/// <value><see langword="true"/> to preserve spacing; otherwise, <see langword="false"/> (the default).</value>
+		public bool PreserveWhitespace {
+			get; set;
+		}
+
 		class TextToHtmlTagContext : HtmlTagContext
 		{
 			readonly HtmlAttributeCollection attributes;
@@ -141,7 +157,7 @@ namespace MimeKit.Text {
 
 			public TextToHtmlTagContext (HtmlTagId tag) : base (tag)
 			{
-				attributes = HtmlAttributeCollection.Empty;
+				attributes = tag == HtmlTagId.Div ? AutoDirection : HtmlAttributeCollection.Empty;
 			}
 
 			public override string TagName {
@@ -201,7 +217,13 @@ namespace MimeKit.Text {
 			if (suppressed == stack.Count)
 				suppressed = -1;
 
-			if (suppressed != -1 || ctx.DeleteEndTag)
+			if (suppressed == -1)
+				WriteEndTag (htmlWriter, callback, ctx);
+		}
+
+		static void WriteEndTag (HtmlWriter htmlWriter, HtmlTagCallback callback, TextToHtmlTagContext ctx)
+		{
+			if (ctx.DeleteEndTag)
 				return;
 
 			ctx.SetIsEndTag (true);
@@ -212,9 +234,36 @@ namespace MimeKit.Text {
 				ctx.WriteTag (htmlWriter);
 		}
 
-		void WriteText (HtmlWriter htmlWriter, string text)
+		void WriteVisibleText (HtmlWriter htmlWriter, char[] content, int index, int count)
 		{
-			var callback = HtmlTagCallback ?? DefaultHtmlTagCallback;
+			if (PreserveWhitespace) {
+				int end = index + count;
+				bool lastWasSpace = index == 0;
+
+				for (int i = index; i < end; i++) {
+					char c = content[i];
+
+					if (c == '\t' || (c == ' ' && (lastWasSpace || i == content.Length - 1))) {
+						if (i > index)
+							htmlWriter.WriteText (content, index, i - index);
+
+						htmlWriter.WriteText (c == '\t' ? "\u00a0\u00a0\u00a0\u00a0" : "\u00a0");
+						index = i + 1;
+						lastWasSpace = false;
+					} else {
+						lastWasSpace = c == ' ';
+					}
+				}
+
+				count = end - index;
+			}
+
+			if (count > 0)
+				htmlWriter.WriteText (content, index, count);
+		}
+
+		void WriteText (HtmlWriter htmlWriter, HtmlTagCallback callback, string text)
+		{
 			var content = text.ToCharArray ();
 			int endIndex = content.Length;
 			int startIndex = 0;
@@ -228,7 +277,7 @@ namespace MimeKit.Text {
 
 					if (match.StartIndex > startIndex) {
 						// write everything up to the match
-						htmlWriter.WriteText (content, startIndex, match.StartIndex - startIndex);
+						WriteVisibleText (htmlWriter, content, startIndex, match.StartIndex - startIndex);
 					}
 
 					var href = match.Prefix + new string (content, match.StartIndex, count);
@@ -236,20 +285,13 @@ namespace MimeKit.Text {
 					callback (ctx, htmlWriter);
 
 					if (!ctx.SuppressInnerContent)
-						htmlWriter.WriteText (content, match.StartIndex, count);
+						WriteVisibleText (htmlWriter, content, match.StartIndex, count);
 
-					if (!ctx.DeleteEndTag) {
-						ctx.SetIsEndTag (true);
-
-						if (ctx.InvokeCallbackForEndTag)
-							callback (ctx, htmlWriter);
-						else
-							ctx.WriteTag (htmlWriter);
-					}
+					WriteEndTag (htmlWriter, callback, ctx);
 
 					startIndex = match.EndIndex;
 				} else {
-					htmlWriter.WriteText (content, startIndex, count);
+					WriteVisibleText (htmlWriter, content, startIndex, count);
 					break;
 				}
 			} while (startIndex < endIndex);
@@ -283,7 +325,7 @@ namespace MimeKit.Text {
 
 			if (!string.IsNullOrEmpty (Header)) {
 				if (HeaderFormat == HeaderFooterFormat.Text) {
-					var converter = new TextToHtml { OutputHtmlFragment = true };
+					var converter = new TextToHtml { OutputHtmlFragment = true, PreserveWhitespace = PreserveWhitespace };
 
 					using (var sr = new StringReader (Header))
 						converter.Convert (sr, writer);
@@ -322,11 +364,17 @@ namespace MimeKit.Text {
 						currentQuoteDepth--;
 					}
 
-					if (suppressed == -1) {
-						WriteText (htmlWriter, line);
+					if (suppressed != -1)
+						continue;
 
-						ctx = new TextToHtmlTagContext (HtmlTagId.Br);
-						callback (ctx, htmlWriter);
+					ctx = new TextToHtmlTagContext (line.Length == 0 ? HtmlTagId.Br : HtmlTagId.Div);
+					callback (ctx, htmlWriter);
+
+					if (line.Length > 0) {
+						if (!ctx.SuppressInnerContent)
+							WriteText (htmlWriter, callback, line);
+
+						WriteEndTag (htmlWriter, callback, ctx);
 					}
 				}
 
@@ -338,7 +386,7 @@ namespace MimeKit.Text {
 
 			if (!string.IsNullOrEmpty (Footer)) {
 				if (FooterFormat == HeaderFooterFormat.Text) {
-					var converter = new TextToHtml { OutputHtmlFragment = true };
+					var converter = new TextToHtml { OutputHtmlFragment = true, PreserveWhitespace = PreserveWhitespace };
 
 					using (var sr = new StringReader (Footer))
 						converter.Convert (sr, writer);

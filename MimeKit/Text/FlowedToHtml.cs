@@ -36,7 +36,8 @@ namespace MimeKit.Text {
 	/// A flowed text to HTML converter.
 	/// </summary>
 	/// <remarks>
-	/// Used to convert flowed text (as described in rfc3676) into HTML.
+	/// Converts flowed text (as described in RFC 3676) into HTML. Each nonempty paragraph
+	/// is written as a <c>&lt;p dir="auto"&gt;</c> so the renderer can determine its text direction.
 	/// </remarks>
 	/// <example>
 	/// <code language="c#" source="Examples\MimeVisitorExamples.cs" region="HtmlPreviewVisitor" />
@@ -162,7 +163,7 @@ namespace MimeKit.Text {
 
 			public FlowedToHtmlTagContext (HtmlTagId tag) : base (tag)
 			{
-				attrs = HtmlAttributeCollection.Empty;
+				attrs = tag == HtmlTagId.P ? TextToHtml.AutoDirection : HtmlAttributeCollection.Empty;
 			}
 
 			public override string TagName {

@@ -82,8 +82,8 @@ namespace UnitTests.Text {
 		public void TestOutputHtmlFragment ()
 		{
 			const string input = "This is the html body";
-			const string expected = "<html><body>This is the html body<br/></body></html>";
-			const string expected2 = "This is the html body<br/>";
+			const string expected = "<html><body><div dir=\"auto\">This is the html body</div></body></html>";
+			const string expected2 = "<div dir=\"auto\">This is the html body</div>";
 			var converter = new TextToHtml ();
 			string result;
 
@@ -101,7 +101,7 @@ namespace UnitTests.Text {
 			const string input = "This is the html body";
 			const string header = "This is the header";
 			const string footer = "This is the footer";
-			var expected = "<html><body>" + header + "<br/>" + input + "<br/>" + footer + "<br/></body></html>";
+			var expected = $"<html><body><div dir=\"auto\">{header}</div><div dir=\"auto\">{input}</div><div dir=\"auto\">{footer}</div></body></html>";
 			var converter = new TextToHtml {
 				HeaderFormat = HeaderFooterFormat.Text,
 				Header = header,
@@ -114,9 +114,78 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestLineDirectionAndBlankLines ()
+		{
+			var converter = new TextToHtml { OutputHtmlFragment = true };
+
+			Assert.That (converter.Convert ("one\n\n> \u05d0\n>\nlast"),
+				Is.EqualTo ("<div dir=\"auto\">one</div><br/><blockquote><div dir=\"auto\">&#1488;</div><br/></blockquote><div dir=\"auto\">last</div>"));
+		}
+
+		[Test]
+		public void TestPreserveWhitespace ()
+		{
+			const string text = "  one  two words \n\t\n ";
+			var converter = new TextToHtml { OutputHtmlFragment = true };
+
+			Assert.That (converter.Convert (text), Is.EqualTo ("<div dir=\"auto\">  one  two words </div><div dir=\"auto\">\t</div><div dir=\"auto\"> </div>"));
+
+			converter.PreserveWhitespace = true;
+			Assert.That (converter.Convert (text), Is.EqualTo ("<div dir=\"auto\">&#160; one &#160;two words&#160;</div>" +
+				"<div dir=\"auto\">&#160;&#160;&#160;&#160;</div><div dir=\"auto\">&#160;</div>"));
+		}
+
+		[Test]
+		public void TestPreserveWhitespaceInLinkText ()
+		{
+			var converter = new TextToHtml { OutputHtmlFragment = true, PreserveWhitespace = true };
+
+			Assert.That (converter.Convert ("Email \"two  words\"@example.org now"), Is.EqualTo (
+				"<div dir=\"auto\">Email <a href=\"mailto:&quot;two  words&quot;@example.org\">&quot;two &#160;words&quot;@example.org</a> now</div>"));
+		}
+
+		[Test]
+		public void TestPreserveWhitespaceInHeaderAndFooter ()
+		{
+			var converter = new TextToHtml { OutputHtmlFragment = true, PreserveWhitespace = true, Header = " header", Footer = "footer " };
+
+			Assert.That (converter.Convert (""), Is.EqualTo ("<div dir=\"auto\">&#160;header</div><div dir=\"auto\">footer&#160;</div>"));
+
+			converter.HeaderFormat = converter.FooterFormat = HeaderFooterFormat.Html;
+			Assert.That (converter.Convert (""), Is.EqualTo (" headerfooter "));
+		}
+
+		[TestCase (true)]
+		[TestCase (false)]
+		public void TestLineCallback (bool deleteEndTag)
+		{
+			int endTags = 0;
+			var converter = new TextToHtml {
+				OutputHtmlFragment = true,
+				HtmlTagCallback = (ctx, writer) => {
+					Assert.That (ctx.TagId, Is.EqualTo (HtmlTagId.Div));
+					if (ctx.IsEndTag) {
+						endTags++;
+					} else {
+						Assert.That (ctx.Attributes[0].Id, Is.EqualTo (HtmlAttributeId.Dir));
+						Assert.That (ctx.Attributes[0].Value, Is.EqualTo ("auto"));
+						ctx.SuppressInnerContent = true;
+						ctx.InvokeCallbackForEndTag = true;
+						ctx.DeleteEndTag = deleteEndTag;
+					}
+
+					ctx.WriteTag (writer, true);
+				}
+			};
+
+			Assert.That (converter.Convert ("See https://example.org"), Is.EqualTo (deleteEndTag ? "<div dir=\"auto\">" : "<div dir=\"auto\"></div>"));
+			Assert.That (endTags, Is.EqualTo (deleteEndTag ? 0 : 1));
+		}
+
+		[Test]
 		public void TestEmoji ()
 		{
-			var expected = "<html><body>&#128561;<br/></body></html>";
+			var expected = "<html><body><div dir=\"auto\">&#128561;</div></body></html>";
 			var buffer = Encoding.ASCII.GetBytes ("=F0=9F=98=B1");
 			var decoder = new QuotedPrintableDecoder ();
 			var length = decoder.EstimateOutputLength (buffer.Length);
@@ -132,12 +201,12 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestIncreasingQuoteLevels ()
 		{
-			string expected = "<blockquote>Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!<br/>" +
-				"<blockquote>Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!<br/>" +
-				"<blockquote>Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!<br/>" +
-				"<blockquote>Henceforth, the coding style is to be strictly enforced, including the use of only upper case.<br/>" +
-				"<blockquote>I&#39;ve noticed a lack of adherence to the coding styles, of late.<br/>" +
-				"<blockquote>Any complaints?<br/>" +
+			string expected = "<blockquote><div dir=\"auto\">Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</div>" +
+				"<blockquote><div dir=\"auto\">Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</div>" +
+				"<blockquote><div dir=\"auto\">Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</div>" +
+				"<blockquote><div dir=\"auto\">Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</div>" +
+				"<blockquote><div dir=\"auto\">I&#39;ve noticed a lack of adherence to the coding styles, of late.</div>" +
+				"<blockquote><div dir=\"auto\">Any complaints?</div>" +
 				"</blockquote></blockquote></blockquote></blockquote></blockquote></blockquote>";
 			string text = "> Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!" + Environment.NewLine +
 				">> Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!" + Environment.NewLine +
@@ -154,12 +223,12 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestIncreasingQuoteLevelsNoNewLineAtEndOfText ()
 		{
-			string expected = "<blockquote>Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!<br/>" +
-				"<blockquote>Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!<br/>" +
-				"<blockquote>Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!<br/>" +
-				"<blockquote>Henceforth, the coding style is to be strictly enforced, including the use of only upper case.<br/>" +
-				"<blockquote>I&#39;ve noticed a lack of adherence to the coding styles, of late.<br/>" +
-				"<blockquote>Any complaints?<br/>" +
+			string expected = "<blockquote><div dir=\"auto\">Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</div>" +
+				"<blockquote><div dir=\"auto\">Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</div>" +
+				"<blockquote><div dir=\"auto\">Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</div>" +
+				"<blockquote><div dir=\"auto\">Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</div>" +
+				"<blockquote><div dir=\"auto\">I&#39;ve noticed a lack of adherence to the coding styles, of late.</div>" +
+				"<blockquote><div dir=\"auto\">Any complaints?</div>" +
 				"</blockquote></blockquote></blockquote></blockquote></blockquote></blockquote>";
 			string text = "> Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!" + Environment.NewLine +
 				">> Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!" + Environment.NewLine +
@@ -176,12 +245,12 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestDecreasingQuoteLevels ()
 		{
-			string expected = "<blockquote><blockquote><blockquote><blockquote><blockquote><blockquote>Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!<br/>" +
-				"</blockquote>Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!<br/>" +
-				"</blockquote>Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!<br/>" +
-				"</blockquote>Henceforth, the coding style is to be strictly enforced, including the use of only upper case.<br/>" +
-				"</blockquote>I&#39;ve noticed a lack of adherence to the coding styles, of late.<br/>" +
-				"</blockquote>Any complaints?<br/>" +
+			string expected = "<blockquote><blockquote><blockquote><blockquote><blockquote><blockquote><div dir=\"auto\">Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</div>" +
+				"</blockquote><div dir=\"auto\">Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</div>" +
+				"</blockquote><div dir=\"auto\">Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</div>" +
+				"</blockquote><div dir=\"auto\">Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</div>" +
+				"</blockquote><div dir=\"auto\">I&#39;ve noticed a lack of adherence to the coding styles, of late.</div>" +
+				"</blockquote><div dir=\"auto\">Any complaints?</div>" +
 				"</blockquote>";
 			string text = ">>>>>> Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!" + Environment.NewLine +
 				">>>>> Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!" + Environment.NewLine +
@@ -198,9 +267,9 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestSimpleTextToHtml ()
 		{
-			const string expected = "This is some sample text. This is line #1.<br/>" +
-				"This is line #2.<br/>" +
-				"And this is line #3.<br/>";
+			const string expected = "<div dir=\"auto\">This is some sample text. This is line #1.</div>" +
+				"<div dir=\"auto\">This is line #2.</div>" +
+				"<div dir=\"auto\">And this is line #3.</div>";
 			string text = "This is some sample text. This is line #1." + Environment.NewLine +
 				"This is line #2." + Environment.NewLine +
 				"And this is line #3." + Environment.NewLine;
@@ -213,7 +282,7 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestSimpleTextWithUrlsToHtml ()
 		{
-			const string expected = "Check out <a href=\"http://www.xamarin.com\">http://www.xamarin.com</a> - it&#39;s amazing!<br/>";
+			const string expected = "<div dir=\"auto\">Check out <a href=\"http://www.xamarin.com\">http://www.xamarin.com</a> - it&#39;s amazing!</div>";
 			string text = "Check out http://www.xamarin.com - it's amazing!" + Environment.NewLine;
 			var converter = new TextToHtml { OutputHtmlFragment = true };
 			var result = converter.Convert (text);
@@ -224,7 +293,7 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestUrlsAfterInvalidUrlCandidateToHtml ()
 		{
-			const string expected = "Email me @ home or visit <a href=\"http://www.example.com\">http://www.example.com</a> or <a href=\"mailto:me@example.com\">me@example.com</a><br/>";
+			const string expected = "<div dir=\"auto\">Email me @ home or visit <a href=\"http://www.example.com\">http://www.example.com</a> or <a href=\"mailto:me@example.com\">me@example.com</a></div>";
 			string text = "Email me @ home or visit http://www.example.com or me@example.com" + Environment.NewLine;
 			var converter = new TextToHtml { OutputHtmlFragment = true };
 			var result = converter.Convert (text);
@@ -235,7 +304,7 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestUrlsExcludeInvisibleCharactersToHtml ()
 		{
-			const string expected = "<a href=\"http://example.com/\">http://example.com/</a>&#8238;gpj.exe<br/>";
+			const string expected = "<div dir=\"auto\"><a href=\"http://example.com/\">http://example.com/</a>&#8238;gpj.exe</div>";
 			string text = "http://example.com/\u202Egpj.exe" + Environment.NewLine;
 			var converter = new TextToHtml { OutputHtmlFragment = true };
 			var result = converter.Convert (text);
@@ -248,9 +317,9 @@ namespace UnitTests.Text {
 		{
 			var converter = new TextToHtml { OutputHtmlFragment = true };
 
-			Assert.That (converter.Convert (text + "\n"), Is.EqualTo (expected + "<br/>"));
+			Assert.That (converter.Convert (text + "\n"), Is.EqualTo ("<div dir=\"auto\">" + expected + "</div>"));
 			Assert.That (converter.Convert ("> " + text + "\nnext\n"),
-				Is.EqualTo ("<blockquote>" + expected + "<br/></blockquote>next<br/>"));
+				Is.EqualTo ("<blockquote><div dir=\"auto\">" + expected + "</div></blockquote><div dir=\"auto\">next</div>"));
 		}
 
 		// The end tags of the blockquotes that were still open at the end of the text used to be written even if
@@ -258,7 +327,7 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestDeleteBlockQuoteEndTagsAtEndOfText ()
 		{
-			const string expected = "a<br/>b<br/>";
+			const string expected = "<div dir=\"auto\">a</div><div dir=\"auto\">b</div>";
 			string text = "> a" + Environment.NewLine + ">> b";
 			var converter = new TextToHtml {
 				OutputHtmlFragment = true,
@@ -283,7 +352,7 @@ namespace UnitTests.Text {
 		[TestCase (false)]
 		public void TestSuppressBlockQuoteInnerContent (bool closeQuotes)
 		{
-			const string expected = "<blockquote></blockquote>c<br/><blockquote></blockquote>";
+			const string expected = "<blockquote></blockquote><div dir=\"auto\">c</div><blockquote></blockquote>";
 			string text = "> a" + Environment.NewLine +
 				">> b" + Environment.NewLine +
 				">>> b" + Environment.NewLine +
@@ -304,7 +373,7 @@ namespace UnitTests.Text {
 			};
 			var result = converter.Convert (text);
 
-			Assert.That (result, Is.EqualTo (closeQuotes ? expected + "f<br/>" : expected));
+			Assert.That (result, Is.EqualTo (closeQuotes ? expected + "<div dir=\"auto\">f</div>" : expected));
 			Assert.That (invoked, Is.EqualTo (2));
 		}
 	}

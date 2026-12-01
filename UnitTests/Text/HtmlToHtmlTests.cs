@@ -629,7 +629,7 @@ namespace UnitTests.Text {
 		public void TestTextHeaderFooter ()
 		{
 			const string input = "<body>Here is the body content which seems fine so far</body>";
-			const string expected = "&lt;html&gt;&lt;head&gt;&lt;/head&gt;<br/><body>Here is the body content which seems fine so far</body>&lt;/html&gt;<br/>";
+			const string expected = "<div dir=\"auto\">&lt;html&gt;&lt;head&gt;&lt;/head&gt;</div><body>Here is the body content which seems fine so far</body><div dir=\"auto\">&lt;/html&gt;</div>";
 			var converter = new HtmlToHtml {
 				HeaderFormat = HeaderFooterFormat.Text,
 				Header = "<html><head></head>",

@@ -81,14 +81,14 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestSimpleFlowedToHtml ()
 		{
-			string expected = "<p>This is some sample text that has been formatted " +
+			string expected = "<p dir=\"auto\">This is some sample text that has been formatted " +
 				"according to the format=flowed rules defined in rfc3676. " +
 				"This text, once converted, should all be on a single line.</p>" + Environment.NewLine +
 				"<br/>" + Environment.NewLine +
 				"<br/>" + Environment.NewLine +
 				"<br/>" + Environment.NewLine +
 				"<br/>" + Environment.NewLine +
-				"<p>And this line of text should be separate by 4 blank lines.</p>" + Environment.NewLine;
+				"<p dir=\"auto\">And this line of text should be separate by 4 blank lines.</p>" + Environment.NewLine;
 			string text = "This is some sample text that has been formatted " + Environment.NewLine +
 				"according to the format=flowed rules defined in rfc3676. " + Environment.NewLine +
 				"This text, once converted, should all be on a single line." + Environment.NewLine +
@@ -104,14 +104,24 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestDirectionPerFlowedParagraph ()
+		{
+			var converter = new FlowedToHtml { OutputHtmlFragment = true };
+
+			Assert.That (converter.Convert ("> \u05d0 \n> abc\n\nxyz"), Is.EqualTo (
+				"<blockquote><p dir=\"auto\">&#1488; abc</p>" + Environment.NewLine + "</blockquote><br/>" + Environment.NewLine +
+				"<p dir=\"auto\">xyz</p>" + Environment.NewLine));
+		}
+
+		[Test]
 		public void TestIncreasingQuoteLevels ()
 		{
-			string expected = "<blockquote><p>Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</p>" + Environment.NewLine +
-				"<blockquote><p>Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</p>" + Environment.NewLine +
-				"<blockquote><p>Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</p>" + Environment.NewLine +
-				"<blockquote><p>Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</p>" + Environment.NewLine +
-				"<blockquote><p>I&#39;ve noticed a lack of adherence to the coding styles, of late.</p>" + Environment.NewLine +
-				"<blockquote><p>Any complaints?</p>" + Environment.NewLine +
+			string expected = "<blockquote><p dir=\"auto\">Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">I&#39;ve noticed a lack of adherence to the coding styles, of late.</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Any complaints?</p>" + Environment.NewLine +
 				"</blockquote></blockquote></blockquote></blockquote></blockquote></blockquote>";
 			string text = "> Thou villainous ill-breeding spongy dizzy-eyed " + Environment.NewLine +
 				"> reeky elf-skinned pigeon-egg!" + Environment.NewLine +
@@ -133,12 +143,12 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestDecreasingQuoteLevels ()
 		{
-			string expected = "<blockquote><blockquote><blockquote><blockquote><blockquote><blockquote><p>Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</p>" + Environment.NewLine +
-				"</blockquote><p>Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</p>" + Environment.NewLine +
-				"</blockquote><p>Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</p>" + Environment.NewLine +
-				"</blockquote><p>Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</p>" + Environment.NewLine +
-				"</blockquote><p>I&#39;ve noticed a lack of adherence to the coding styles, of late.</p>" + Environment.NewLine +
-				"</blockquote><p>Any complaints?</p>" + Environment.NewLine +
+			string expected = "<blockquote><blockquote><blockquote><blockquote><blockquote><blockquote><p dir=\"auto\">Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</p>" + Environment.NewLine +
+				"</blockquote><p dir=\"auto\">Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</p>" + Environment.NewLine +
+				"</blockquote><p dir=\"auto\">Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</p>" + Environment.NewLine +
+				"</blockquote><p dir=\"auto\">Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</p>" + Environment.NewLine +
+				"</blockquote><p dir=\"auto\">I&#39;ve noticed a lack of adherence to the coding styles, of late.</p>" + Environment.NewLine +
+				"</blockquote><p dir=\"auto\">Any complaints?</p>" + Environment.NewLine +
 				"</blockquote>";
 			string text = ">>>>>> Thou villainous ill-breeding spongy dizzy-eyed " + Environment.NewLine +
 				">>>>>> reeky elf-skinned pigeon-egg!" + Environment.NewLine +
@@ -161,12 +171,12 @@ namespace UnitTests.Text {
 		public void TestBrokenlyQuotedText ()
 		{
 			// Note: this is the brokenly quoted sample from rfc3676 at the end of section 4.5
-			string expected = "<blockquote><p>Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg! </p>" + Environment.NewLine +
-				"<blockquote><p>Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</p>" + Environment.NewLine +
-				"<blockquote><p>Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</p>" + Environment.NewLine +
-				"<blockquote><p>Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</p>" + Environment.NewLine +
-				"<blockquote><p>I&#39;ve noticed a lack of adherence to the coding styles, of late.</p>" + Environment.NewLine +
-				"<blockquote><p>Any complaints?</p>" + Environment.NewLine +
+			string expected = "<blockquote><p dir=\"auto\">Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg! </p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">I&#39;ve noticed a lack of adherence to the coding styles, of late.</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Any complaints?</p>" + Environment.NewLine +
 				"</blockquote></blockquote></blockquote></blockquote></blockquote></blockquote>";
 			string text = "> Thou villainous ill-breeding spongy dizzy-eyed " + Environment.NewLine +
 				"> reeky elf-skinned pigeon-egg! " + Environment.NewLine +
@@ -188,13 +198,13 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestTextHeaderAndFooter ()
 		{
-			string expected = "<html><body>On &lt;date&gt;, so-and-so said:<br/><blockquote><p>Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</p>" + Environment.NewLine +
-				"<blockquote><p>Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</p>" + Environment.NewLine +
-				"<blockquote><p>Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</p>" + Environment.NewLine +
-				"<blockquote><p>Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</p>" + Environment.NewLine +
-				"<blockquote><p>I&#39;ve noticed a lack of adherence to the coding styles, of late.</p>" + Environment.NewLine +
-				"<blockquote><p>Any complaints?</p>" + Environment.NewLine +
-				"</blockquote></blockquote></blockquote></blockquote></blockquote></blockquote>Tha-tha-tha-tha that&#39;s all, folks!<br/></body></html>";
+			string expected = "<html><body><div dir=\"auto\">On &lt;date&gt;, so-and-so said:</div><blockquote><p dir=\"auto\">Thou villainous ill-breeding spongy dizzy-eyed reeky elf-skinned pigeon-egg!</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Thou artless swag-bellied milk-livered dismal-dreaming idle-headed scut!</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Thou errant folly-fallen spleeny reeling-ripe unmuzzled ratsbane!</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Henceforth, the coding style is to be strictly enforced, including the use of only upper case.</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">I&#39;ve noticed a lack of adherence to the coding styles, of late.</p>" + Environment.NewLine +
+				"<blockquote><p dir=\"auto\">Any complaints?</p>" + Environment.NewLine +
+				"</blockquote></blockquote></blockquote></blockquote></blockquote></blockquote><div dir=\"auto\">Tha-tha-tha-tha that&#39;s all, folks!</div></body></html>";
 			string text = "> Thou villainous ill-breeding spongy dizzy-eyed " + Environment.NewLine +
 				"> reeky elf-skinned pigeon-egg!" + Environment.NewLine +
 				">> Thou artless swag-bellied milk-livered " + Environment.NewLine +
@@ -221,7 +231,7 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestSimpleFlowedWithUrlsToHtml ()
 		{
-			string expected = "<p>Check out <a href=\"http://www.xamarin.com\">http://www.xamarin.com</a> - it&#39;s amazing!</p>" + Environment.NewLine;
+			string expected = "<p dir=\"auto\">Check out <a href=\"http://www.xamarin.com\">http://www.xamarin.com</a> - it&#39;s amazing!</p>" + Environment.NewLine;
 			string text = "Check out http://www.xamarin.com - it's amazing!" + Environment.NewLine;
 			var converter = new FlowedToHtml { Header = null, Footer = null, OutputHtmlFragment = true };
 			var result = converter.Convert (text);
@@ -234,20 +244,20 @@ namespace UnitTests.Text {
 		{
 			var converter = new FlowedToHtml { OutputHtmlFragment = true };
 
-			Assert.That (converter.Convert (text + "\n"), Is.EqualTo ("<p>" + expected + "</p>" + Environment.NewLine));
+			Assert.That (converter.Convert (text + "\n"), Is.EqualTo ("<p dir=\"auto\">" + expected + "</p>" + Environment.NewLine));
 			Assert.That (converter.Convert ("> " + text + "\nnext\n"),
-				Is.EqualTo ("<blockquote><p>" + expected + "</p>" + Environment.NewLine +
-					"</blockquote><p>next</p>" + Environment.NewLine));
+				Is.EqualTo ("<blockquote><p dir=\"auto\">" + expected + "</p>" + Environment.NewLine +
+					"</blockquote><p dir=\"auto\">next</p>" + Environment.NewLine));
 		}
 
 		// Tests fix for issue #1130
 		[Test]
 		public void TestFlowedTextEndingWithSpace ()
 		{
-			string expected = "<p>We should have access, and apparently did a few months ago, but now there isa &quot;You do not currently have access to this content.&quot; at the bottom of therecord</p>" + Environment.NewLine +
+			string expected = "<p dir=\"auto\">We should have access, and apparently did a few months ago, but now there isa &quot;You do not currently have access to this content.&quot; at the bottom of therecord</p>" + Environment.NewLine +
 				"<br/>" + Environment.NewLine +
-				"<p>The URL in question URL:</p>" + Environment.NewLine +
-				"<p><a href=\"https://example.com/\">https://example.com/</a></p>" + Environment.NewLine;
+				"<p dir=\"auto\">The URL in question URL:</p>" + Environment.NewLine +
+				"<p dir=\"auto\"><a href=\"https://example.com/\">https://example.com/</a></p>" + Environment.NewLine;
 			string text = "We should have access, and apparently did a few months ago, but now there is " + Environment.NewLine +
 				"a \"You do not currently have access to this content.\" at the bottom of the " + Environment.NewLine +
 				"record" + Environment.NewLine +
@@ -265,7 +275,7 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestDeleteBlockQuoteEndTagsAtEndOfText ()
 		{
-			string expected = "<p>a</p>" + Environment.NewLine + "<p>b</p>" + Environment.NewLine;
+			string expected = "<p dir=\"auto\">a</p>" + Environment.NewLine + "<p dir=\"auto\">b</p>" + Environment.NewLine;
 			string text = "> a" + Environment.NewLine + ">> b";
 			var converter = new FlowedToHtml {
 				OutputHtmlFragment = true,
@@ -290,7 +300,7 @@ namespace UnitTests.Text {
 		[TestCase (false)]
 		public void TestSuppressBlockQuoteInnerContent (bool closeQuotes)
 		{
-			string expected = "<blockquote></blockquote><p>c</p>" + Environment.NewLine + "<blockquote></blockquote>";
+			string expected = "<blockquote></blockquote><p dir=\"auto\">c</p>" + Environment.NewLine + "<blockquote></blockquote>";
 			string text = "> a" + Environment.NewLine +
 				">> b" + Environment.NewLine +
 				">>> b" + Environment.NewLine +
@@ -311,7 +321,7 @@ namespace UnitTests.Text {
 			};
 			var result = converter.Convert (text);
 
-			Assert.That (result, Is.EqualTo (closeQuotes ? expected + "<p>f</p>" + Environment.NewLine : expected));
+			Assert.That (result, Is.EqualTo (closeQuotes ? expected + "<p dir=\"auto\">f</p>" + Environment.NewLine : expected));
 			Assert.That (invoked, Is.EqualTo (2));
 		}
 	}

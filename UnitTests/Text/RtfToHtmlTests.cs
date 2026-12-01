@@ -255,7 +255,7 @@ namespace UnitTests.Text {
 				c.FooterFormat = HeaderFooterFormat.Text;
 			});
 
-			Assert.That (html, Is.EqualTo ("<p>header</p><div>Hello</div>" + NewLine + "&lt;footer&gt;<br/>"));
+			Assert.That (html, Is.EqualTo ("<p>header</p><div>Hello</div>" + NewLine + "<div dir=\"auto\">&lt;footer&gt;</div>"));
 
 			html = Convert ("{\\rtf1 Hello}", c => {
 				c.OutputHtmlFragment = false;
@@ -708,7 +708,7 @@ namespace UnitTests.Text {
 				c.FooterFormat = HeaderFooterFormat.Text;
 			});
 
-			Assert.That (html, Is.EqualTo ("<html><body>&lt;header&gt;<br/><div>Hello</div>" + NewLine + "&lt;footer&gt;<br/></body></html>"));
+			Assert.That (html, Is.EqualTo ("<html><body><div dir=\"auto\">&lt;header&gt;</div><div>Hello</div>" + NewLine + "<div dir=\"auto\">&lt;footer&gt;</div></body></html>"));
 		}
 
 		[Test]
@@ -721,7 +721,7 @@ namespace UnitTests.Text {
 				c.FooterFormat = HeaderFooterFormat.Html;
 			});
 
-			Assert.That (html, Is.EqualTo ("&lt;header&gt;<br/><p>x</p><p>footer</p>"));
+			Assert.That (html, Is.EqualTo ("<div dir=\"auto\">&lt;header&gt;</div><p>x</p><p>footer</p>"));
 		}
 
 		[Test]
