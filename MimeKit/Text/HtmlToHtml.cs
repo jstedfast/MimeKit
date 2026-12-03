@@ -525,7 +525,7 @@ namespace MimeKit.Text {
 					return element.IsSpecial && !(unwrapNoScript && element.Id == HtmlTagId.NoScript);
 				}
 
-				void CloseParagraphAnchors (int first)
+				void CloseImplicitAnchors (int first)
 				{
 					var closed = treeConstruction.ClosedElements;
 					int lastAnchor = closed.Count - 1;
@@ -613,8 +613,12 @@ namespace MimeKit.Text {
 
 						// A new paragraph can pop an HTML anchor that a browser will reconstruct before a
 						// later <svg>. Without recovery, explicitly close the anchor while it is still in scope.
-						if (!tag.IsEndTag && tag.Id == HtmlTagId.P && !tokenizer.EnableFormattingRecovery && !stack.SuppressContent)
-							CloseParagraphAnchors (lastForeign + 1);
+						// An omitted </noscript> also needs an explicit close for anchors nested inside it.
+						bool closeAnchors = (!tag.IsEndTag && tag.Id == HtmlTagId.P) ||
+							(tag.IsEndTag && tag.Id == HtmlTagId.NoScript && unwrapNoScript);
+
+						if (closeAnchors && !tokenizer.EnableFormattingRecovery && !stack.SuppressContent)
+							CloseImplicitAnchors (lastForeign + 1);
 
 						treeConstruction.ClearClosedElements ();
 

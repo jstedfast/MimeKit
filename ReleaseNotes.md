@@ -24,6 +24,7 @@
   now replaces embedded NUL characters with U+FFFD.
 * Fixed date parsing for lowercase and mixed-case time zone names and AM/PM markers.
 * Fixed spurious MIME body line-ending diagnostics caused by mbox envelope lines.
+* Fixed `HtmlToHtml` leaving links open when unwrapping a `noscript` element containing an anchor.
 
 ## MimeKit 5.0.0 (2026-11-10)
 

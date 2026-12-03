@@ -767,6 +767,32 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestUnwrapNoScriptClosesAnchor (
+			[Values (HtmlNoScriptHandling.Unwrap, HtmlNoScriptHandling.ScriptingDisabled)] HtmlNoScriptHandling mode,
+			[Values (false, true)] bool invokeCallback)
+		{
+			const string input = "<p><noscript><a>one</noscript>two<p>three";
+			var expected = mode == HtmlNoScriptHandling.Unwrap ? "<p><a>one</a>two<p>three" : input;
+			int anchorEndTags = 0;
+			var converter = new HtmlToHtml {
+				NoScriptHandling = mode,
+				HtmlTagCallback = (ctx, writer) => {
+					if (ctx.TagId == HtmlTagId.A) {
+						if (ctx.IsEndTag)
+							anchorEndTags++;
+						else
+							ctx.InvokeCallbackForEndTag = invokeCallback;
+					}
+					ctx.WriteTag (writer, true);
+				}
+			};
+
+			Assert.That (converter.Convert (input), Is.EqualTo (expected));
+			Assert.That (anchorEndTags, Is.EqualTo (invokeCallback && mode == HtmlNoScriptHandling.Unwrap ? 1 : 0));
+			Assert.That (converter.Convert (expected), Is.EqualTo (expected), "Convert again");
+		}
+
+		[Test]
 		public void TestParagraphClosesAnchorBeforeSvg ([Values (false, true)] bool recover)
 		{
 			const string input = "<p><a><p><svg></a><title>sample</title>";
