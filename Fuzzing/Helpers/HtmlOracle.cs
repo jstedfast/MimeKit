@@ -83,13 +83,15 @@ namespace MimeKit.Fuzzing.Helpers {
 			return html.Replace ("\r\n", "\n").Replace ('\r', '\n').Replace ('\0', '\uFFFC');
 		}
 
-		// #1278, #1284 and #1288: allow only the confirmed missing source tags in the original inputs and scripting modes.
+		// #1278, #1284, #1288 and #1289: allow only confirmed missing tags in the original inputs and scripting modes.
 		// Hash before normalization: even a newline-only mutation is a new fuzz case.
 		public static void CheckInput (ReadOnlySpan<byte> input, string text, bool scriptingEnabled)
 		{
 			ReadOnlySpan<int> offsets = [];
-			if (!scriptingEnabled && input.Length is 6477 or 79043) {
+			if (!scriptingEnabled && input.Length is 588 or 6477 or 79043) {
 				offsets = Convert.ToHexString (SHA256.HashData (input)) switch {
+					"A7FDB67D07FF2EF90650DF2AEB208084F2AA15754CD0D451E7ADAD8BFCE208CB" =>
+						[323, 414, 472, 493, 521, 536],
 					"6BB23C633BB32EF6C780291650FEAFC211D6F823B66F557F6166E66F379CBC3F" =>
 						[5893, 5916, 5952, 6000, 6081, 6100, 6149, 6238, 6329, 6368, 6393],
 					"4BFD0D054ABB8B7AAFC51020181DB61627B74F5E96998FC5AB17834306585DA5" =>
