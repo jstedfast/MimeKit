@@ -76,6 +76,11 @@ namespace MimeKit.Cryptography {
 		}
 
 		readonly Dictionary<string, SecureMimeCapabilities> capabilities = new Dictionary<string, SecureMimeCapabilities> (StringComparer.OrdinalIgnoreCase);
+#if NET10_0_OR_GREATER
+		readonly Lock capabilitiesLock = new Lock ();
+#else
+		readonly object capabilitiesLock = new object ();
+#endif
 
 		/// <summary>
 		/// Initialize a new instance of the <see cref="WindowsSecureMimeContext"/> class.
@@ -520,7 +525,7 @@ namespace MimeKit.Cryptography {
 		/// <param name="timestamp">The timestamp.</param>
 		protected virtual void UpdateSecureMimeCapabilities (X509Certificate2 certificate, EncryptionAlgorithm[] algorithms, DateTime timestamp)
 		{
-			lock (capabilities) {
+			lock (capabilitiesLock) {
 				if (!capabilities.TryGetValue (certificate.Thumbprint, out var known) || timestamp > known.Timestamp)
 					capabilities[certificate.Thumbprint] = new SecureMimeCapabilities (algorithms, timestamp);
 			}
@@ -528,7 +533,7 @@ namespace MimeKit.Cryptography {
 
 		EncryptionAlgorithm[] GetEncryptionAlgorithms (X509Certificate2 certificate)
 		{
-			lock (capabilities) {
+			lock (capabilitiesLock) {
 				if (capabilities.TryGetValue (certificate.Thumbprint, out var known))
 					return known.Algorithms;
 			}

@@ -46,7 +46,11 @@ namespace MimeKit.Cryptography {
 		const string SubclassAndRegisterFormat = "You need to subclass {0} and then register it with MimeKit.Cryptography.CryptographyContext.Register().";
 		static Func<SecureMimeContext>? SecureMimeContextFactory;
 		static Func<OpenPgpContext>? PgpContextFactory;
-		static readonly object mutex = new object ();
+#if NET10_0_OR_GREATER
+		static readonly Lock factoriesLock = new Lock ();
+#else
+		static readonly object factoriesLock = new object ();
+#endif
 
 		static CryptographyContext ()
 		{
@@ -642,7 +646,7 @@ namespace MimeKit.Cryptography {
 
 			protocol = protocol.ToLowerInvariant ();
 
-			lock (mutex) {
+			lock (factoriesLock) {
 				switch (protocol) {
 				case "application/x-pkcs7-signature":
 				case "application/pkcs7-signature":
@@ -704,11 +708,11 @@ namespace MimeKit.Cryptography {
 				throw new ArgumentException ("The specified type must have a parameterless constructor.", nameof (type));
 
 			if (type.IsSubclassOf (typeof (SecureMimeContext))) {
-				lock (mutex) {
+				lock (factoriesLock) {
 					SecureMimeContextFactory = () => (SecureMimeContext) ctor.Invoke (args);
 				}
 			} else if (type.IsSubclassOf (typeof (OpenPgpContext))) {
-				lock (mutex) {
+				lock (factoriesLock) {
 					PgpContextFactory = () => (OpenPgpContext) ctor.Invoke (args);
 				}
 			} else {
@@ -731,7 +735,7 @@ namespace MimeKit.Cryptography {
 			if (factory == null)
 				throw new ArgumentNullException (nameof (factory));
 
-			lock (mutex) {
+			lock (factoriesLock) {
 				SecureMimeContextFactory = factory;
 			}
 		}
@@ -751,7 +755,7 @@ namespace MimeKit.Cryptography {
 			if (factory == null)
 				throw new ArgumentNullException (nameof (factory));
 
-			lock (mutex) {
+			lock (factoriesLock) {
 				PgpContextFactory = factory;
 			}
 		}

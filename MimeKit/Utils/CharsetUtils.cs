@@ -36,6 +36,11 @@ namespace MimeKit.Utils {
 	{
 		static readonly char[] DashUnderscore = new[] { '-', '_' };
 		static readonly Dictionary<string, int> aliases;
+#if NET10_0_OR_GREATER
+		static readonly System.Threading.Lock aliasesLock = new System.Threading.Lock ();
+#else
+		static readonly object aliasesLock = new object ();
+#endif
 		public static readonly Encoding Latin1;
 		public static readonly Encoding UTF8;
 
@@ -297,7 +302,7 @@ namespace MimeKit.Utils {
 
 			int codepage;
 
-			lock (aliases) {
+			lock (aliasesLock) {
 				if (!aliases.TryGetValue (charset, out codepage)) {
 					Encoding encoding;
 

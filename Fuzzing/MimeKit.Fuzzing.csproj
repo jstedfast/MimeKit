@@ -13,7 +13,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>MimeKit.Fuzzing</AssemblyName>
     <RootNamespace>MimeKit.Fuzzing</RootNamespace>
-    <LangVersion>12</LangVersion>
+    <LangVersion>13</LangVersion>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <SignAssembly>true</SignAssembly>

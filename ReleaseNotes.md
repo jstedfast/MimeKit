@@ -2,6 +2,8 @@
 
 ## MimeKit 5.1.0 (unreleased)
 
+* Updated to C# 13 and use `System.Threading.Lock` for internal locking in the .NET 10 build.
+  Older target frameworks continue to use object-based locking.
 * Added Autocrypt Level 1.1 support: read and write `Autocrypt` and `Autocrypt-Gossip` headers,
   validate OpenPGP keys, compute peer-state updates and encryption recommendations, and create
   and import setup messages. Applications retain control of key and peer-state storage.
