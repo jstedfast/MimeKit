@@ -2,31 +2,86 @@
 
 ## MimeKit 5.1.0 (unreleased)
 
+### Compatibility Notes
+
+* Bare mailbox addresses without a domain are now rejected by default, including in mixed
+  address lists. `ParserOptions.AllowAddressesWithoutDomain` is obsolete and scheduled for
+  removal in 6.0, but can still be set to `true` when reading legacy mail. Addresses enclosed
+  in angle brackets are unchanged.
+* `TextToHtml` now wraps each nonempty line in `<div dir="auto">` instead of terminating it
+  with `<br/>`; empty lines still use `<br/>`. `FlowedToHtml` now adds `dir="auto"` to its
+  paragraphs. These changes allow renderers to determine text direction automatically and
+  affect the generated markup and tags seen by HTML callbacks.
+
+### New Features and Improvements
+
 * Updated to C# 13 and use `System.Threading.Lock` for internal locking in the .NET 10 build.
   Older target frameworks continue to use object-based locking.
 * Added Autocrypt Level 1.1 support: read and write `Autocrypt` and `Autocrypt-Gossip` headers,
   validate OpenPGP keys, compute peer-state updates and encryption recommendations, and create
   and import setup messages. Applications retain control of key and peer-state storage.
   See the [Autocrypt sample](samples/Autocrypt/README.md).
+  (issue [#1273](https://github.com/jstedfast/MimeKit/issues/1273))
+* Added `HtmlToMarkdown` to convert HTML to CommonMark with GitHub Flavored Markdown tables
+  and strikethrough, configurable wrapping, link/image handling, hard breaks and resource limits.
+  Added `TextFormat.Markdown` and `TextPart.IsMarkdown` for `text/markdown` MIME parts.
+* Added `TextToHtml.PreserveWhitespace` (off by default) to preserve leading, repeated and
+  trailing spaces and expand tabs to four spaces in rendered HTML.
+* DKIM results now expose cryptographic validity, creation and expiration timestamps, expiration
+  status, and canonicalized body length and coverage. `DkimVerifier.VerifyExpiredSignatures`
+  optionally performs cryptographic checks on expired signatures; it does not turn an expired
+  signature into an authentication or DMARC pass.
+* ARC results now expose signature creation timestamps and expiration diagnostics for the newest
+  ARC-Message-Signature. Expiration remains advisory by default; set
+  `ArcVerifier.RejectExpiredMessageSignatures` to reject an otherwise valid expired signature.
 * Raised the default `ParserOptions.MaxHeaderLength` from 16 KiB to 32 KiB.
 * MIME compliance reporting now distinguishes two end-of-stream conditions: `MessageTruncated`
   when a multipart lacks its closing delimiter, and `EofBeforeBodySeparator` when input ends
   between header fields before the blank line that starts the body. An unfinished header field
-  still reports `IncompleteHeader`.
+  still reports `IncompleteHeader`. (issue [#1282](https://github.com/jstedfast/MimeKit/issues/1282))
 * Added `AmbiguousMultipartBoundary` for delimiter lines that match more than one active
   multipart. Parsing is unchanged: the innermost matching multipart takes precedence.
+  (issue [#1283](https://github.com/jstedfast/MimeKit/issues/1283))
 * `HtmlTokenizer` and `HtmlToHtml` can now recover misnested formatting elements with
   `EnableFormattingRecovery` (off by default). Set `LimitExceededBehavior` to
   `HtmlLimitExceededBehavior.Throw` to throw `FormatException` on a structural limit instead
   of treating the remaining input as literal text.
+* `RtfToHtml` now supports `EnableFormattingRecovery` and `LimitExceededBehavior` for extracted
+  HTML, plus separate `HtmlComplianceLogger` and `HtmlComplianceOptions` properties. HTML issue
+  positions refer to the extracted HTML, not the RTF source; RTF rendering and limits are unchanged.
+* Plain-text and flowed-text HTML conversion now recognizes `ftps://` URLs and `news:` links
+  for both newsgroups and article message IDs.
+* Address-list parsing now reuses lookahead instead of repeatedly scanning the same suffix
+  when commas are ambiguous.
+* MIME compliance diagnostics for unexpected NUL and 8-bit body bytes now report their exact
+  positions in wire order, independently of stream read sizes.
+
+### Bug Fixes
+
 * `HtmlToHtml` now escapes CDATA text so it cannot become markup and, with formatting recovery
   disabled, closes links that would otherwise extend into the next paragraph. `HtmlTextPreviewer`
   now replaces embedded NUL characters with U+FFFD.
 * Fixed date parsing for lowercase and mixed-case time zone names and AM/PM markers.
+  (issue [#1277](https://github.com/jstedfast/MimeKit/issues/1277))
+* Fixed recognition of long mbox separator lines across short stream reads.
 * Fixed spurious MIME body line-ending diagnostics caused by mbox envelope lines.
 * Fixed `HtmlToHtml` leaving links open when unwrapping a `noscript` element containing an anchor.
+  (issue [jstedfast/gmime#209](https://github.com/jstedfast/gmime/issues/209))
+* Fixed list-item and heading closures across unwrapped `noscript` elements.
+  (issues [jstedfast/gmime#206](https://github.com/jstedfast/gmime/issues/206) and
+  [#1287](https://github.com/jstedfast/MimeKit/issues/1287))
+* Fixed HTML formatting moves across repeated identical blocks unnecessarily hitting the
+  element-depth limit. (issue [#1285](https://github.com/jstedfast/MimeKit/issues/1285))
+* Fixed Autocrypt address validation after IDN conversion to reject trailing dots exposed by
+  normalization. (issue [#1286](https://github.com/jstedfast/MimeKit/issues/1286))
+* Fixed flowed-text conversion to preserve RFC 3676 signature separators (`-- `), including
+  their trailing space, and keep them separate from preceding flowed paragraphs.
+* Fixed the native DKIM hash backend to honor the `l=` body-length limit on each write.
+  DKIM and ARC verification now reject `l=` values exceeding the canonicalized body length,
+  even when the body hash matches.
 * Fixed parsed multipart boundary lines ignoring `FormatOptions.NewLineFormat`, which could leave
-  bare LF line endings in messages serialized with CRLF for SMTP delivery. (issue #1290)
+  bare LF line endings in messages serialized with CRLF for SMTP delivery.
+  (issue [#1290](https://github.com/jstedfast/MimeKit/issues/1290))
 
 ## MimeKit 5.0.0 (2026-11-10)
 
