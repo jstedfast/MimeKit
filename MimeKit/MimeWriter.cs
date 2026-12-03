@@ -284,27 +284,29 @@ namespace MimeKit {
 
 		// Writes a raw boundary marker (which may consist of multiple lines in the case of a "double boundary").
 		//
-		// Normally, the raw boundary is written out byte-for-byte exactly as it was parsed. However, when verifying
-		// a signature, the content must be canonicalized to CRLF (options.NewLineFormat is always Dos in that case),
-		// so any bare LF gets converted to CRLF. Runs of bytes that are already CRLF-terminated are written as-is.
+		// Preserve the raw bytes except for new-lines, which must match the requested format.
+		// Runs of bytes whose new-lines are already in the requested format are written as-is.
 		void WriteRawBoundary (FormatOptions options, byte[] rawBoundary)
 		{
+			var outputFormat = options.NewLineFormat;
 			int startIndex = 0;
+			int index = 0, n;
 
-			if (VerifyingSignature) {
-				int index = 0, n;
+			while ((n = rawBoundary.AsSpan (index).IndexOf ((byte) '\n')) != -1) {
+				index += n;
 
-				while ((n = rawBoundary.AsSpan (index).IndexOf ((byte) '\n')) != -1) {
-					index += n;
+				var inputFormat = index > 0 && rawBoundary[index - 1] == (byte) '\r' ?
+					NewLineFormat.Dos : NewLineFormat.Unix;
 
-					if (index == 0 || rawBoundary[index - 1] != (byte) '\r') {
-						Write (rawBoundary, startIndex, index - startIndex);
-						Write (options.NewLineBytes);
-						startIndex = index + 1;
-					}
+				if (inputFormat != outputFormat) {
+					int endIndex = inputFormat == NewLineFormat.Dos ? index - 1 : index;
 
-					index++;
+					Write (rawBoundary, startIndex, endIndex - startIndex);
+					Write (options.NewLineBytes);
+					startIndex = index + 1;
 				}
+
+				index++;
 			}
 
 			if (startIndex < rawBoundary.Length)
@@ -462,22 +464,25 @@ namespace MimeKit {
 		// See WriteRawBoundary() for details.
 		async Task WriteRawBoundaryAsync (FormatOptions options, byte[] rawBoundary)
 		{
+			var outputFormat = options.NewLineFormat;
 			int startIndex = 0;
+			int index = 0, n;
 
-			if (VerifyingSignature) {
-				int index = 0, n;
+			while ((n = rawBoundary.AsSpan (index).IndexOf ((byte) '\n')) != -1) {
+				index += n;
 
-				while ((n = rawBoundary.AsSpan (index).IndexOf ((byte) '\n')) != -1) {
-					index += n;
+				var inputFormat = index > 0 && rawBoundary[index - 1] == (byte) '\r' ?
+					NewLineFormat.Dos : NewLineFormat.Unix;
 
-					if (index == 0 || rawBoundary[index - 1] != (byte) '\r') {
-						await WriteAsync (rawBoundary, startIndex, index - startIndex).ConfigureAwait (false);
-						await WriteAsync (options.NewLineBytes).ConfigureAwait (false);
-						startIndex = index + 1;
-					}
+				if (inputFormat != outputFormat) {
+					int endIndex = inputFormat == NewLineFormat.Dos ? index - 1 : index;
 
-					index++;
+					await WriteAsync (rawBoundary, startIndex, endIndex - startIndex).ConfigureAwait (false);
+					await WriteAsync (options.NewLineBytes).ConfigureAwait (false);
+					startIndex = index + 1;
 				}
+
+				index++;
 			}
 
 			if (startIndex < rawBoundary.Length)

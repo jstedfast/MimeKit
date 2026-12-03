@@ -462,14 +462,11 @@ namespace UnitTests {
 			return options;
 		}
 
-		static string GetExpectedRawBoundaryOutput (string inputNewLine, NewLineFormat format, bool verifyingSignature)
+		static string GetExpectedRawBoundaryOutput (NewLineFormat format)
 		{
 			var newLine = format == NewLineFormat.Dos ? "\r\n" : "\n";
 
-			// raw boundaries are preserved byte-for-byte unless canonicalizing for signature verification
-			var rawNewLine = verifyingSignature ? "\r\n" : inputNewLine;
-
-			return RawBoundaryTemplate.Replace ("{N}", newLine).Replace ("{R}", rawNewLine);
+			return RawBoundaryTemplate.Replace ("{N}", newLine).Replace ("{R}", newLine);
 		}
 
 		[TestCase ("\n", NewLineFormat.Dos, false, TestName = "TestWriteRawBoundaries_UnixToDos")]
@@ -480,7 +477,7 @@ namespace UnitTests {
 		[TestCase ("\r\n", NewLineFormat.Dos, true, TestName = "TestWriteRawBoundaries_DosVerifyingSignature")]
 		public void TestWriteRawBoundaries (string inputNewLine, NewLineFormat format, bool verifyingSignature)
 		{
-			var expected = GetExpectedRawBoundaryOutput (inputNewLine, format, verifyingSignature);
+			var expected = GetExpectedRawBoundaryOutput (format);
 			var options = GetRawBoundaryFormatOptions (format);
 			var multipart = LoadRawBoundaryMultipart (inputNewLine);
 
@@ -502,7 +499,7 @@ namespace UnitTests {
 		[TestCase ("\r\n", NewLineFormat.Dos, true, TestName = "TestWriteRawBoundariesAsync_DosVerifyingSignature")]
 		public async Task TestWriteRawBoundariesAsync (string inputNewLine, NewLineFormat format, bool verifyingSignature)
 		{
-			var expected = GetExpectedRawBoundaryOutput (inputNewLine, format, verifyingSignature);
+			var expected = GetExpectedRawBoundaryOutput (format);
 			var options = GetRawBoundaryFormatOptions (format);
 			var multipart = LoadRawBoundaryMultipart (inputNewLine);
 
@@ -522,7 +519,7 @@ namespace UnitTests {
 		[TestCase ("\r\n", NewLineFormat.Dos, true, TestName = "TestWriteRawBoundariesCancellableStream_DosVerifyingSignature")]
 		public void TestWriteRawBoundariesCancellableStream (string inputNewLine, NewLineFormat format, bool verifyingSignature)
 		{
-			var expected = GetExpectedRawBoundaryOutput (inputNewLine, format, verifyingSignature);
+			var expected = GetExpectedRawBoundaryOutput (format);
 			var options = GetRawBoundaryFormatOptions (format);
 			var multipart = LoadRawBoundaryMultipart (inputNewLine);
 
@@ -537,6 +534,38 @@ namespace UnitTests {
 			var actual = Encoding.ASCII.GetString (output.ToArray ());
 
 			Assert.That (actual, Is.EqualTo (expected));
+		}
+
+		[Test]
+		public void TestWriteMixedBoundaryNewLines ([Values (NewLineFormat.Unix, NewLineFormat.Dos)] NewLineFormat format, [Values (false, true)] bool truncated)
+		{
+			var input = "Content-Type: multipart/mixed; boundary=b\n\n--b \t\n--b\t\r\nContent-Type: text/plain\n\ntext\n--b" +
+				(truncated ? " \t\r\n" : "-- \t\r\n");
+			var options = GetRawBoundaryFormatOptions (format);
+			var expected = input.Replace ("\r\n", "\n").Replace ("\n", options.NewLine);
+			using var source = new MemoryStream (Encoding.ASCII.GetBytes (input), false);
+			using var multipart = (Multipart) MimeEntity.Load (source);
+			using var output = new MemoryStream ();
+
+			multipart.WriteTo (options, output);
+
+			Assert.That (Encoding.ASCII.GetString (output.ToArray ()), Is.EqualTo (expected));
+		}
+
+		[Test]
+		public async Task TestWriteMixedBoundaryNewLinesAsync ([Values (NewLineFormat.Unix, NewLineFormat.Dos)] NewLineFormat format, [Values (false, true)] bool truncated)
+		{
+			var input = "Content-Type: multipart/mixed; boundary=b\n\n--b \t\n--b\t\r\nContent-Type: text/plain\n\ntext\n--b" +
+				(truncated ? " \t\r\n" : "-- \t\r\n");
+			var options = GetRawBoundaryFormatOptions (format);
+			var expected = input.Replace ("\r\n", "\n").Replace ("\n", options.NewLine);
+			using var source = new MemoryStream (Encoding.ASCII.GetBytes (input), false);
+			using var multipart = (Multipart) await MimeEntity.LoadAsync (source);
+			using var output = new MemoryStream ();
+
+			await multipart.WriteToAsync (options, output);
+
+			Assert.That (Encoding.ASCII.GetString (output.ToArray ()), Is.EqualTo (expected));
 		}
 
 		[Test]
