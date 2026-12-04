@@ -315,25 +315,22 @@ namespace MimeKit {
 		/// <param name="fieldNameLength">The length of the field name (not including trailing whitespace).</param>
 		/// <param name="value">The raw value of the header.</param>
 		/// <param name="invalid"><see langword="true" /> if the header field is invalid; otherwise, <see langword="false" />.</param>
-#if NET5_0_OR_GREATER
-		[SkipLocalsInit]
-#endif
 		internal protected Header (ParserOptions options, byte[] field, int fieldNameLength, byte[] value, bool invalid)
 		{
-			Span<char> chars = fieldNameLength <= 32
-				? stackalloc char[32]
-				: new char[fieldNameLength];
-
-			for (int i = 0; i < fieldNameLength; i++)
-				chars[i] = (char) field[i];
-
 			Options = options;
 			rawField = field;
 			rawValue = value;
 
-			Field = chars.Slice (0, fieldNameLength).ToString ();
-			Id = Field.ToHeaderId ();
+			Field = CharsetUtils.Latin1.GetString (field, 0, fieldNameLength);
+			Id = invalid ? HeaderId.Unknown : Field.ToHeaderId ();
 			IsInvalid = invalid;
+		}
+
+		static int GetFieldNameLength (byte[] field)
+		{
+			int count = field.AsSpan ().IndexOfAny ((byte) ' ', (byte) '\t');
+
+			return count == -1 ? field.Length : count;
 		}
 
 		/// <summary>
@@ -341,36 +338,15 @@ namespace MimeKit {
 		/// </summary>
 		/// <remarks>
 		/// <para>Creates a new message or entity header with the specified raw values.</para>
-		/// <para>This constructor is used by the
-		/// <a href="Overload_MimeKit_Header_TryParse.htm">TryParse</a> methods.</para>
 		/// </remarks>
 		/// <param name="options">The parser options used.</param>
 		/// <param name="field">The raw header field.</param>
 		/// <param name="value">The raw value of the header.</param>
 		/// <param name="invalid"><see langword="true" /> if the header field is invalid; otherwise, <see langword="false" />.</param>
-#if NET5_0_OR_GREATER
-		[SkipLocalsInit]
-#endif
 		internal protected Header (ParserOptions options, byte[] field, byte[] value, bool invalid)
+			: this (options, field, invalid ? field.Length : GetFieldNameLength (field), value, invalid)
 		{
-			Span<char> chars = field.Length <= 32
-				? stackalloc char[32]
-				: new char[field.Length];
-
-			int count = 0;
-
-			while (count < field.Length && (invalid || !field[count].IsBlank ())) {
-				chars[count] = (char) field[count];
-				count++;
-			}
-
-			Options = options;
-			rawField = field;
-			rawValue = value;
-
-			Field = chars.Slice (0, count).ToString ();
-			Id = Field.ToHeaderId ();
-			IsInvalid = invalid;
+			// Note: Nothing uses this but the tests so we can probably remove it.
 		}
 
 		/// <summary>
@@ -1616,6 +1592,8 @@ namespace MimeKit {
 			while (inptr < inend && IsFieldText (*inptr))
 				inptr++;
 
+			int fieldNameLength = (int) (inptr - start);
+
 			while (inptr < inend && IsBlank (*inptr))
 				inptr++;
 
@@ -1672,7 +1650,7 @@ namespace MimeKit {
 				value = Array.Empty<byte> ();
 			}
 
-			header = new Header (options, field, value, invalid);
+			header = new Header (options, field, invalid ? field.Length : fieldNameLength, value, invalid);
 
 			return true;
 		}

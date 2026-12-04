@@ -714,7 +714,7 @@ namespace MimeKit.Cryptography {
 
 			Array.Resize (ref rawValue, length);
 
-			return new Header (header.Options, header.RawField, rawValue, false);
+			return new Header (header.Options, header.RawField, header.Field.Length, rawValue, false);
 		}
 
 		/// <summary>

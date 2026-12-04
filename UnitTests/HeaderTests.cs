@@ -63,6 +63,21 @@ namespace UnitTests {
 		}
 
 		[Test]
+		public void TestParsedFieldNamePreservesRawBytes ()
+		{
+			const string name = "Subject";
+			var field = Encoding.Latin1.GetBytes (name + " \t");
+			var header = new Header (ParserOptions.Default, field, Array.Empty<byte> (), false);
+
+			Assert.That (header.Field, Is.EqualTo (name));
+			Assert.That (header.RawField, Is.SameAs (field));
+
+			field = Encoding.Latin1.GetBytes (name + " \u0080\u00ff");
+			header = new Header (ParserOptions.Default, field, Array.Empty<byte> (), true);
+			Assert.That (header.Field, Is.EqualTo (name + " \u0080\u00ff"));
+		}
+
+		[Test]
 		public void TestArgumentExceptions  ()
 		{
 			var header = new Header ("utf-8", HeaderId.Subject, "This is a subject...");
