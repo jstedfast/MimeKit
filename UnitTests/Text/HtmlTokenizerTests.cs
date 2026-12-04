@@ -85,17 +85,19 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestParagraphStartReconstructsAnchorBeforeSvg (
 			[Values ("<p><a><p>", "<a><p><svg></a><<a><p>")] string prefix,
-			[Values (false, true)] bool scriptingEnabled)
+			[Values (false, true)] bool scriptingEnabled, [Values (false, true)] bool recovery)
 		{
 			const string tail = "<svg></a><title><probe></title><after>";
 			var tokenizer = new HtmlTokenizer (new StringReader (prefix + tail)) {
-				EnableFormattingRecovery = true,
+				EnableFormattingRecovery = recovery,
 				ScriptingEnabled = scriptingEnabled,
 				LimitExceededBehavior = HtmlLimitExceededBehavior.Throw
 			};
 
+			// Only the reconstructed anchor lets </a> close the SVG, making <title> an HTML element.
+			var probe = recovery ? "Data(<probe>)" : "Tag(probe)";
 			Assert.That (DescribeTokens (tokenizer), Does.EndWith (
-				"Tag(svg) EndTag(a) Tag(title) Data(<probe>) EndTag(title) Tag(after)"));
+				$"Tag(svg) EndTag(a) Tag(title) {probe} EndTag(title) Tag(after)"));
 		}
 
 		[Test]
