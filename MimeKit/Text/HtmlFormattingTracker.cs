@@ -229,7 +229,7 @@ namespace MimeKit.Text {
 				(entry.Id == HtmlTagId.P || entry.Id == HtmlTagId.Div || entry.Id == HtmlTagId.LI || entry.Id == HtmlTagId.Center);
 		}
 
-		bool CanRetainFormatting (HtmlOpenElementStack stack, int index, int slot)
+		bool CanRetainFormatting (HtmlOpenElementStack stack, int index, int slot, bool nestedAnchor)
 		{
 			// The adoption inner loop retains at most three physical formatting nodes. Verify
 			// that each is active after the same marker, including instances folded together.
@@ -257,7 +257,10 @@ namespace MimeKit.Text {
 				if (entry.Namespace != HtmlNamespace.Html)
 					return false;
 
-				if (!(entry.Id == HtmlTagId.Div || entry.Id == HtmlTagId.P || (entry.Flags & HtmlOpenElementStack.ElementFlags.Heading) != 0))
+				// A noscript wrapper retained in the output is a real block; an unwrapped one is not.
+				bool retainedNoScript = entry.Id == HtmlTagId.NoScript && (entry.Flags & HtmlOpenElementStack.ElementFlags.ListItemStop) != 0;
+
+				if (!(entry.Id == HtmlTagId.Div || entry.Id == HtmlTagId.P || retainedNoScript || (entry.Flags & HtmlOpenElementStack.ElementFlags.Heading) != 0))
 					return false;
 
 				if (entry.Count > 7 - blocks)
@@ -272,6 +275,9 @@ namespace MimeKit.Text {
 
 			for (; next <= stack.Top; next++) {
 				ref readonly var entry = ref stack[next];
+
+				if (nestedAnchor && entry.Namespace == HtmlNamespace.Html && entry.Id == HtmlTagId.Unknown && entry.Flags == 0)
+					continue;
 
 				if (entry.Namespace == HtmlNamespace.Html ? entry.Id != HtmlTagId.Span : entry.Flags != 0)
 					return false;
@@ -350,7 +356,7 @@ namespace MimeKit.Text {
 						}
 					}
 
-					if (CanRetainFormatting (stack, index, i)) {
+					if (CanRetainFormatting (stack, index, i, nestedAnchor)) {
 						Remove (i);
 						return CloseAction.RemoveBelowTrackedFormatting;
 					}

@@ -363,6 +363,22 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestNestedAnchorAcrossRetainedNoScript ()
+		{
+			var tree = new HtmlTreeConstruction (32) { TrackClosedElements = true };
+			tree.EnableFormattingTracker ();
+
+			foreach (var name in new[] { "body", "a", "noscript", "custom-note", "a" })
+				tree.ProcessTag (new HtmlTagToken (name, false));
+
+			Assert.That (tree.FormattingRecoveryExceeded, Is.False);
+			Assert.That (tree.ClosedElements.Select (e => e.Name), Is.EqualTo (new[] { "custom-note" }));
+
+			tree.ProcessTag (new HtmlTagToken ("noscript", true));
+			Assert.That (tree.ClosedElements.Select (e => e.Name), Is.EqualTo (new[] { "a" }));
+		}
+
+		[Test]
 		public void TestPrototypeFoldedSpansCloseWithoutClosingParagraph ()
 		{
 			var tree = new HtmlTreeConstruction (32) { TrackClosedElements = true };

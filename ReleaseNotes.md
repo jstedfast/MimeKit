@@ -58,6 +58,8 @@
 
 ### Bug Fixes
 
+* Fixed HTML formatting recovery stopping at a nested anchor inside a retained `noscript` element.
+  (issue [#1292](https://github.com/jstedfast/MimeKit/issues/1292))
 * `HtmlToHtml` now escapes CDATA text so it cannot become markup and, with formatting recovery
   disabled, closes links that would otherwise extend into the next paragraph. `HtmlTextPreviewer`
   now replaces embedded NUL characters with U+FFFD.
