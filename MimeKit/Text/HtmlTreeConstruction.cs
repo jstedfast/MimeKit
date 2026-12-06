@@ -1438,6 +1438,18 @@ namespace MimeKit.Text {
 			HtmlOpenElementStack.Entry[]? replacement = null;
 			bool unwrap = UnwrapNoScript && !IsInForeignContent;
 
+			if (UnwrapNoScript && !unwrap && IsNoScriptOpen) {
+				// If the move limit leaves the formatting element open, the converter omits
+				// this end tag. Its moves must not affect the remaining output either.
+				int remaining = FormattingMoveLimit;
+
+				for (int i = stack.TopSpecial; i > index; i = stack[i - 1].PrevSpecial) {
+					remaining -= stack[i].Count;
+					if (remaining <= 0)
+						return;
+				}
+			}
+
 			// Model the stack effects, not the DOM reparenting. As elsewhere in this controller, formatting
 			// elements are looked up on the stack rather than reconstructed from an active formatting list.
 			for (int movesLeft = FormattingMoveLimit; movesLeft > 0;) {

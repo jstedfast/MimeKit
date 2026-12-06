@@ -421,6 +421,20 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert (result), Is.EqualTo (result), "converted again");
 		}
 
+		[TestCase ("svg")]
+		[TestCase ("math")]
+		public void TestNoScriptUnwrapIgnoredFormattingMoves (string foreign)
+		{
+			var blocks = string.Concat (Enumerable.Repeat ("<div>", 7));
+			var input = $"<a>{blocks}<noscript><{foreign}></a><div></a>{blocks}<p></a><p>";
+			var expected = $"<a>{blocks}<{foreign}></{foreign}><div></a>{blocks}<p></a></a><p>";
+			var converter = new HtmlToHtml ();
+
+			var result = converter.Convert (input);
+			Assert.That (result, Is.EqualTo (expected));
+			Assert.That (converter.Convert (result), Is.EqualTo (result), "converted again");
+		}
+
 		[TestCase ("dt", "dd")]
 		[TestCase ("dd", "dt")]
 		[TestCase ("li", "li")]

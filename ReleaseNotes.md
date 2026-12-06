@@ -58,6 +58,8 @@
 
 ### Bug Fixes
 
+* Fixed `HtmlToHtml` changing its own output on a second conversion when unwrapping `noscript`
+  around SVG or MathML content with an ignored formatting end tag.
 * Fixed HTML formatting recovery stopping at a nested anchor inside a retained `noscript` element.
   (issue [#1292](https://github.com/jstedfast/MimeKit/issues/1292))
 * `HtmlToHtml` now escapes CDATA text so it cannot become markup and, with formatting recovery
