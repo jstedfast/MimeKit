@@ -15,6 +15,7 @@
 
 ### New Features and Improvements
 
+* Added `MimeKit.Text.TextUtils.TryFindUrl` to find links in plain text and get their display range and destination without converting to HTML.
 * Updated to C# 13 and use `System.Threading.Lock` for internal locking in the .NET 10 build.
   Older target frameworks continue to use object-based locking.
 * Added Autocrypt Level 1.1 support: read and write `Autocrypt` and `Autocrypt-Gossip` headers,

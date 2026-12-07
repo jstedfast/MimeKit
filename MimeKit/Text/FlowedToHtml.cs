@@ -44,8 +44,6 @@ namespace MimeKit.Text {
 	/// </example>
 	public class FlowedToHtml : TextConverter
 	{
-		readonly UrlScanner scanner;
-
 		/// <summary>
 		/// Initialize a new instance of the <see cref="FlowedToHtml"/> class.
 		/// </summary>
@@ -54,10 +52,6 @@ namespace MimeKit.Text {
 		/// </remarks>
 		public FlowedToHtml ()
 		{
-			scanner = new UrlScanner ();
-
-			for (int i = 0; i < UrlPatterns.Count; i++)
-				scanner.Add (UrlPatterns[i]);
 		}
 
 		/// <summary>
@@ -245,20 +239,19 @@ namespace MimeKit.Text {
 			do {
 				count = endIndex - startIndex;
 
-				if (scanner.Scan (content, startIndex, count, out var match)) {
-					count = match.EndIndex - match.StartIndex;
-
-					if (match.StartIndex > startIndex) {
+				if (TextUtils.TryFindUrl (content.AsSpan (startIndex, count), out int offset, out int length, out var href)) {
+					if (offset > 0) {
 						// write everything up to the match
-						htmlWriter.WriteText (content, startIndex, match.StartIndex - startIndex);
+						htmlWriter.WriteText (content, startIndex, offset);
 					}
 
-					var href = match.Prefix + new string (content, match.StartIndex, count);
+					startIndex += offset;
+
 					var ctx = new FlowedToHtmlTagContext (HtmlTagId.A, new HtmlAttribute (HtmlAttributeId.Href, href));
 					callback (ctx, htmlWriter);
 
 					if (!ctx.SuppressInnerContent)
-						htmlWriter.WriteText (content, match.StartIndex, count);
+						htmlWriter.WriteText (content, startIndex, length);
 
 					if (!ctx.DeleteEndTag) {
 						ctx.SetIsEndTag (true);
@@ -269,7 +262,7 @@ namespace MimeKit.Text {
 							ctx.WriteTag (htmlWriter);
 					}
 
-					startIndex = match.EndIndex;
+					startIndex += length;
 				} else {
 					htmlWriter.WriteText (content, startIndex, count);
 					break;

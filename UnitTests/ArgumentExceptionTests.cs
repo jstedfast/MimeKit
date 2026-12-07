@@ -42,6 +42,15 @@ namespace UnitTests {
 	public class ArgumentExceptionTests
 	{
 		[Test]
+		public void TestTryFindUrlDefaultSpan ()
+		{
+			Assert.That (TextUtils.TryFindUrl (default, out int index, out int length, out var href), Is.False);
+			Assert.That (index, Is.Zero);
+			Assert.That (length, Is.Zero);
+			Assert.That (href, Is.Null);
+		}
+
+		[Test]
 		public void TestAutocryptArguments ()
 		{
 			Assert.Throws<ArgumentNullException> (() => AutocryptKey.Export (null, "user", [1], default));

@@ -41,8 +41,6 @@ namespace MimeKit.Text {
 	/// </example>
 	public class TextToHtml : TextConverter
 	{
-		readonly UrlScanner scanner;
-
 		internal static HtmlAttributeCollection AutoDirection { get; } = new HtmlAttributeCollection (new[] { new HtmlAttribute (HtmlAttributeId.Dir, "auto") });
 
 		/// <summary>
@@ -53,10 +51,6 @@ namespace MimeKit.Text {
 		/// </remarks>
 		public TextToHtml ()
 		{
-			scanner = new UrlScanner ();
-
-			for (int i = 0; i < UrlPatterns.Count; i++)
-				scanner.Add (UrlPatterns[i]);
 		}
 
 		/// <summary>
@@ -272,24 +266,23 @@ namespace MimeKit.Text {
 			do {
 				count = endIndex - startIndex;
 
-				if (scanner.Scan (content, startIndex, count, out var match)) {
-					count = match.EndIndex - match.StartIndex;
-
-					if (match.StartIndex > startIndex) {
+				if (TextUtils.TryFindUrl (content.AsSpan (startIndex, count), out int offset, out int length, out var href)) {
+					if (offset > 0) {
 						// write everything up to the match
-						WriteVisibleText (htmlWriter, content, startIndex, match.StartIndex - startIndex);
+						WriteVisibleText (htmlWriter, content, startIndex, offset);
 					}
 
-					var href = match.Prefix + new string (content, match.StartIndex, count);
+					startIndex += offset;
+
 					var ctx = new TextToHtmlTagContext (HtmlTagId.A, new HtmlAttribute (HtmlAttributeId.Href, href));
 					callback (ctx, htmlWriter);
 
 					if (!ctx.SuppressInnerContent)
-						WriteVisibleText (htmlWriter, content, match.StartIndex, count);
+						WriteVisibleText (htmlWriter, content, startIndex, length);
 
 					WriteEndTag (htmlWriter, callback, ctx);
 
-					startIndex = match.EndIndex;
+					startIndex += length;
 				} else {
 					WriteVisibleText (htmlWriter, content, startIndex, count);
 					break;

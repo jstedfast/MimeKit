@@ -69,7 +69,7 @@ namespace MimeKit.Text {
 
 	class UrlScanner
 	{
-		delegate bool GetIndexDelegate (UrlMatch match, char[] input, int startIndex, int matchIndex, int endIndex);
+		delegate bool GetIndexDelegate (UrlMatch match, ReadOnlySpan<char> input, int startIndex, int matchIndex, int endIndex);
 		const string AtomCharacters = "!#$%&'*+-/=?^_`{|}~";
 		const string UrlSafeCharacters = "$-_.+!*'(),{}|\\^~[]`#%\";/?:@&=";
 
@@ -156,7 +156,7 @@ namespace MimeKit.Text {
 		}
 
 		// Note: Pattern matching only folds the case of ASCII letters so that it is culture-invariant.
-		static bool IsMatch (string pattern, char[] text, int index)
+		static bool IsMatch (string pattern, ReadOnlySpan<char> text, int index)
 		{
 			for (int i = 0; i < pattern.Length; i++) {
 				if (ToLowerAscii (text[index + i]) != ToLowerAscii (pattern[i]))
@@ -168,13 +168,18 @@ namespace MimeKit.Text {
 
 		public bool Scan (char[] text, int startIndex, int count, [NotNullWhen (true)] out UrlMatch? match)
 		{
+			return Scan (text.AsSpan (), startIndex, count, out match);
+		}
+
+		public bool Scan (ReadOnlySpan<char> text, int startIndex, int count, [NotNullWhen (true)] out UrlMatch? match)
+		{
 			int endIndex = startIndex + count;
 			int searchIndex = startIndex;
 			int anchorIndex;
 
 			// Note: If a pattern is found but it is not part of a valid URL (e.g. a lone '@'), keep searching the remainder of
 			// the text. Each failed candidate only examines a bounded amount of text around the pattern, so this remains linear.
-			while (searchIndex < endIndex && (anchorIndex = text.AsSpan (searchIndex, endIndex - searchIndex).IndexOfAny (AddrspecAnchor, SchemeAnchor, HostAnchor)) != -1) {
+			while (searchIndex < endIndex && (anchorIndex = text.Slice (searchIndex, endIndex - searchIndex).IndexOfAny (AddrspecAnchor, SchemeAnchor, HostAnchor)) != -1) {
 				List<AnchoredPattern> list;
 
 				anchorIndex += searchIndex;
@@ -203,7 +208,7 @@ namespace MimeKit.Text {
 			return false;
 		}
 
-		static bool TryMatch (UrlPattern url, char[] text, int startIndex, int index, int endIndex, [NotNullWhen (true)] out UrlMatch? match)
+		static bool TryMatch (UrlPattern url, ReadOnlySpan<char> text, int startIndex, int index, int endIndex, [NotNullWhen (true)] out UrlMatch? match)
 		{
 			GetIndexDelegate getEndIndex;
 
@@ -236,7 +241,7 @@ namespace MimeKit.Text {
 			return false;
 		}
 
-		static char GetClosingBrace (UrlMatch match, char[] text, int startIndex)
+		static char GetClosingBrace (UrlMatch match, ReadOnlySpan<char> text, int startIndex)
 		{
 			if (match.StartIndex == startIndex)
 				return '\0';
@@ -296,7 +301,7 @@ namespace MimeKit.Text {
 			return IsLetterOrDigit (c) || c == '-';
 		}
 
-		static bool SkipAtom (char[] text, int endIndex, ref int index)
+		static bool SkipAtom (ReadOnlySpan<char> text, int endIndex, ref int index)
 		{
 			int startIndex = index;
 
@@ -306,7 +311,7 @@ namespace MimeKit.Text {
 			return index > startIndex;
 		}
 
-		static bool SkipAtomBackwards (char[] text, int startIndex, ref int index)
+		static bool SkipAtomBackwards (ReadOnlySpan<char> text, int startIndex, ref int index)
 		{
 			if (!IsAtom (text[index]))
 				return false;
@@ -323,7 +328,7 @@ namespace MimeKit.Text {
 		}
 
 		// Note: The caller is responsible for verifying that the first character is a valid sub-domain start character.
-		static bool SkipSubDomain (char[] text, int endIndex, ref int index)
+		static bool SkipSubDomain (ReadOnlySpan<char> text, int endIndex, ref int index)
 		{
 			int startIndex = index++;
 
@@ -334,14 +339,14 @@ namespace MimeKit.Text {
 			return index - startIndex <= MaxLabelLength;
 		}
 
-		static bool SkipDomain (char[] text, int endIndex, ref int index)
+		static bool SkipDomain (ReadOnlySpan<char> text, int endIndex, ref int index)
 		{
 			return SkipDomain (text, endIndex, index, ref index);
 		}
 
 		// Note: domainStartIndex may be less than index if a portion of the domain has already been consumed (e.g. "www.")
 		// so that it is counted toward the maximum domain length.
-		static bool SkipDomain (char[] text, int endIndex, int domainStartIndex, ref int index)
+		static bool SkipDomain (ReadOnlySpan<char> text, int endIndex, int domainStartIndex, ref int index)
 		{
 			// Note: Limit how far forward we scan the domain. We allow scanning 1 char beyond the maximum domain length so
 			// that we can detect (and reject) domains that are too long.
@@ -374,7 +379,7 @@ namespace MimeKit.Text {
 			return index - domainStartIndex <= MaxDomainLength;
 		}
 
-		static bool SkipQuoted (char[] text, int endIndex, ref int index)
+		static bool SkipQuoted (ReadOnlySpan<char> text, int endIndex, ref int index)
 		{
 			bool escaped = false;
 
@@ -402,7 +407,7 @@ namespace MimeKit.Text {
 			return true;
 		}
 
-		static bool SkipQuotedBackwards (char[] text, int startIndex, ref int index)
+		static bool SkipQuotedBackwards (ReadOnlySpan<char> text, int startIndex, ref int index)
 		{
 			// skip over end quote
 			index--;
@@ -422,7 +427,7 @@ namespace MimeKit.Text {
 			return true;
 		}
 
-		static bool SkipWord (char[] text, int endIndex, ref int index)
+		static bool SkipWord (ReadOnlySpan<char> text, int endIndex, ref int index)
 		{
 			if (text[index] == '"')
 				return SkipQuoted (text, endIndex, ref index);
@@ -430,7 +435,7 @@ namespace MimeKit.Text {
 			return SkipAtom (text, endIndex, ref index);
 		}
 
-		static bool SkipWordBackwards (char[] text, int startIndex, ref int index)
+		static bool SkipWordBackwards (ReadOnlySpan<char> text, int startIndex, ref int index)
 		{
 			if (text[index] == '"')
 				return SkipQuotedBackwards (text, startIndex, ref index);
@@ -438,7 +443,7 @@ namespace MimeKit.Text {
 			return SkipAtomBackwards (text, startIndex, ref index);
 		}
 
-		static bool SkipIPv4Literal (char[] text, int endIndex, ref int index, bool allowLeadingZeros = true)
+		static bool SkipIPv4Literal (ReadOnlySpan<char> text, int endIndex, ref int index, bool allowLeadingZeros = true)
 		{
 			int groups = 0;
 
@@ -477,7 +482,7 @@ namespace MimeKit.Text {
 			return (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f') || (c >= '0' && c <= '9');
 		}
 
-		static bool IsIPv6 (char[] text, int startIndex)
+		static bool IsIPv6 (ReadOnlySpan<char> text, int startIndex)
 		{
 			int index = startIndex;
 
@@ -516,7 +521,7 @@ namespace MimeKit.Text {
 		//             ; IPv4-address-literal may be present
 		// SMTP (rfc5321, section 4.1.3) requires "::" to replace at least two groups; URI hosts
 		// (rfc3986, section 3.2.2) allow one. Count groups, not colons, to reject empty single-colon groups.
-		static bool SkipIPv6Literal (char[] text, int endIndex, ref int index, bool smtp)
+		static bool SkipIPv6Literal (ReadOnlySpan<char> text, int endIndex, ref int index, bool smtp)
 		{
 			bool compact = false;
 			int groups = 0;
@@ -576,7 +581,7 @@ namespace MimeKit.Text {
 		}
 
 		// Require at least two labels and an alphabetic TLD or a validated IDNA A-label to avoid linking "foo@bar".
-		static bool IsFullyQualifiedDomain (char[] text, int startIndex, int endIndex)
+		static bool IsFullyQualifiedDomain (ReadOnlySpan<char> text, int startIndex, int endIndex)
 		{
 			int index = endIndex;
 			bool letters = true;
@@ -602,14 +607,14 @@ namespace MimeKit.Text {
 			// The IDNA provider leaves invalid input unchanged. Require a decode and canonical round-trip;
 			// merely recognizing "xn--" would accept fake A-labels. Only allocate for this bounded label.
 			var idn = MailboxAddress.IdnMapping;
-			var label = new string (text, index, length);
+			var label = text.Slice (index, length).ToString ();
 			var unicode = idn.Decode (label);
 
 			return !string.Equals (label, unicode, StringComparison.OrdinalIgnoreCase) &&
 				string.Equals (label, idn.Encode (unicode), StringComparison.OrdinalIgnoreCase);
 		}
 
-		static bool GetAddrspecStartIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		static bool GetAddrspecStartIndex (UrlMatch match, ReadOnlySpan<char> text, int startIndex, int matchIndex, int endIndex)
 		{
 			int index = matchIndex - 1;
 
@@ -644,7 +649,7 @@ namespace MimeKit.Text {
 			return true;
 		}
 
-		static bool GetAddrspecEndIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		static bool GetAddrspecEndIndex (UrlMatch match, ReadOnlySpan<char> text, int startIndex, int matchIndex, int endIndex)
 		{
 			int index = matchIndex + 1;
 
@@ -705,7 +710,7 @@ namespace MimeKit.Text {
 		// http://example.com/path." or "(see http://example.com/path)"), so strip it from the end of the URL. Closing
 		// brackets are only stripped if they are unbalanced within the URL so that links such as
 		// http://en.wikipedia.org/wiki/Foo_(bar) remain intact.
-		static void TrimTrailingPunctuation (char[] text, int startIndex, ref int index)
+		static void TrimTrailingPunctuation (ReadOnlySpan<char> text, int startIndex, ref int index)
 		{
 			int parens = 0, brackets = 0, braces = 0;
 
@@ -760,7 +765,7 @@ namespace MimeKit.Text {
 			return false;
 		}
 
-		static void SkipUrlSuffix (char[] text, int endIndex, char close, ref int index)
+		static void SkipUrlSuffix (ReadOnlySpan<char> text, int endIndex, char close, ref int index)
 		{
 			int depth = 0;
 
@@ -770,7 +775,7 @@ namespace MimeKit.Text {
 				index++;
 		}
 
-		static bool GetFileEndIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		static bool GetFileEndIndex (UrlMatch match, ReadOnlySpan<char> text, int startIndex, int matchIndex, int endIndex)
 		{
 			char close = GetClosingBrace (match, text, startIndex);
 			int index = matchIndex + match.Pattern.Length;
@@ -784,7 +789,7 @@ namespace MimeKit.Text {
 			return index > matchIndex + match.Pattern.Length;
 		}
 
-		static bool SkipAddrspec (char[] text, int endIndex, ref int index)
+		static bool SkipAddrspec (ReadOnlySpan<char> text, int endIndex, ref int index)
 		{
 			// Note: Limit how far forward we scan the local-part so that the cost of each candidate is bounded. We allow
 			// scanning 1 char beyond the maximum local-part length so that we can detect (and reject) local-parts that
@@ -842,7 +847,7 @@ namespace MimeKit.Text {
 			return true;
 		}
 
-		static bool GetMailToEndIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		static bool GetMailToEndIndex (UrlMatch match, ReadOnlySpan<char> text, int startIndex, int matchIndex, int endIndex)
 		{
 			char close = GetClosingBrace (match, text, startIndex);
 			int contentIndex = matchIndex + match.Pattern.Length;
@@ -872,7 +877,7 @@ namespace MimeKit.Text {
 			return IsLetterOrDigit (c) || c == '+' || c == '-' || c == '_';
 		}
 
-		static int ScanNewsIdDotAtom (char[] text, int index, int endIndex)
+		static int ScanNewsIdDotAtom (ReadOnlySpan<char> text, int index, int endIndex)
 		{
 			bool needAtomChar = true;
 			int atomEnd = index;
@@ -908,7 +913,7 @@ namespace MimeKit.Text {
 			return atomEnd;
 		}
 
-		static bool GetNewsEndIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		static bool GetNewsEndIndex (UrlMatch match, ReadOnlySpan<char> text, int startIndex, int matchIndex, int endIndex)
 		{
 			int index = matchIndex + match.Pattern.Length;
 
@@ -945,7 +950,7 @@ namespace MimeKit.Text {
 			return true;
 		}
 
-		static void SkipUserInfo (char[] text, int endIndex, char close, ref int index)
+		static void SkipUserInfo (ReadOnlySpan<char> text, int endIndex, char close, ref int index)
 		{
 			int depth = 0, cursor = index;
 
@@ -976,7 +981,7 @@ namespace MimeKit.Text {
 			}
 		}
 
-		static bool GetWebEndIndex (UrlMatch match, char[] text, int startIndex, int matchIndex, int endIndex)
+		static bool GetWebEndIndex (UrlMatch match, ReadOnlySpan<char> text, int startIndex, int matchIndex, int endIndex)
 		{
 			char close = GetClosingBrace (match, text, startIndex);
 			int index = matchIndex + match.Pattern.Length;
