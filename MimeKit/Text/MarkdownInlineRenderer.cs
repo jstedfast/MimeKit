@@ -311,6 +311,35 @@ namespace MimeKit.Text {
 			return output.Length - start == mark.Length + ((start - StartOfRun ('\\', start)) & 1);
 		}
 
+		bool NeedsEscape (char c)
+		{
+			switch (c) {
+			case '\\':
+			case '`':
+			case '*':
+			case '_':
+			case '[':
+			case ']':
+			case '<':
+			case '>':
+			case '|':
+			case '~':
+				return true;
+			case ';':
+				return EndsInEntityBody ();
+			case '#':
+			case '-':
+			case '+':
+			case '=':
+				return IsWordStart (output.Length);
+			case '.':
+			case ')':
+				return EndsInOrderedMarker ();
+			default:
+				return false;
+			}
+		}
+
 		void AppendText (string text)
 		{
 			for (int i = 0; i < text.Length;) {
@@ -331,9 +360,7 @@ namespace MimeKit.Text {
 					if (EndsInDelimiter () && At (text, i) is { Class: Flank.Word } edge) {
 						AppendEntity (edge.Value);
 					} else {
-						if (c is '\\' or '`' or '*' or '_' or '[' or ']' or '<' or '>' or '|' or '~' ||
-						    (c == ';' && EndsInEntityBody ()) || (c is '#' or '-' or '+' or '=' && IsWordStart (output.Length)) ||
-						    (c is '.' or ')' && EndsInOrderedMarker ()))
+						if (NeedsEscape (c))
 							Append ('\\');
 						Append (text, i, i + width);
 					}
@@ -636,7 +663,7 @@ namespace MimeKit.Text {
 			if (pad)
 				output.Append (AtomicSpace);
 
-			output.Append (code.ToString ());
+			output.Append (code);
 
 			if (pad)
 				output.Append (AtomicSpace);
