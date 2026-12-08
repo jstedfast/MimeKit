@@ -22,10 +22,9 @@ Run the full test suite the way CI does:
 ./scripts/test.ps1 -Configuration Debug -GenerateCodeCoverage false
 ```
 
-`scripts/test.ps1` reads `UnitTests/UnitTests.csproj` to locate the build output, optionally
-instruments it with AltCover in-place, then runs `dotnet test --no-build` and writes NUnit XML next to `UnitTests.dll`.
-Because AltCover instruments *in place*, always rebuild before a non-coverage run if you previously
-ran with `-GenerateCodeCoverage true`.
+`scripts/test.ps1` runs `dotnet test --no-build` and writes NUnit XML next to the original `UnitTests.dll`.
+With `-GenerateCodeCoverage true`, AltCover runs an instrumented copy through VSTest and writes
+the OpenCover report to `coverage.xml` in the repository root.
 
 Run a single test or fixture (fastest inner loop; builds as a side effect):
 

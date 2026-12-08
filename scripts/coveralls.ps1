@@ -7,6 +7,15 @@ $debugDir = Join-Path $binDir "Debug"
 $OutputDir = Join-Path $debugDir $targetFramework.InnerText
 
 # Upload code-coverage data to coveralls.io
+$reader = [System.Xml.XmlReader]::Create((Resolve-Path 'coverage.xml').Path)
+try {
+	if (!$reader.ReadToFollowing('Summary') -or [long]$reader.GetAttribute('visitedSequencePoints') -le 0) {
+		throw 'AltCover recorded no visited sequence points; refusing to upload an empty coverage report.'
+	}
+} finally {
+	$reader.Dispose()
+}
+
 & dotnet tool run --allow-roll-forward csmacnz.Coveralls --opencover -i coverage.xml `
 	--repoToken $env:COVERALLS_REPO_TOKEN `
 	--useRelativePaths `
