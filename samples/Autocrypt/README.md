@@ -1,6 +1,6 @@
 # Offline Autocrypt exchange
 
-From the repository root, run:
+This sample requires MimeKit 5.1.0 or later for Autocrypt support. From the repository root, run:
 
 ```powershell
 dotnet run --project samples\Autocrypt\Autocrypt.csproj

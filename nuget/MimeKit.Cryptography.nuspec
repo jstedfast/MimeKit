@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2011/08/nuspec.xsd">
   <metadata minClientVersion="2.12">
     <id>MimeKit.Cryptography</id>
-    <version>5.0.0</version>
+    <version>5.1.0</version>
     <title>MimeKit.Cryptography</title>
     <authors>Jeffrey Stedfast</authors>
     <owners>Jeffrey Stedfast</owners>
@@ -22,17 +22,13 @@
     </description>
     <summary>An Open Source library for creating and parsing MIME, S/MIME and PGP messages on desktop and mobile platforms.</summary>
     <releaseNotes>
-MimeKit 5.0 is a major release containing a number of breaking changes. See https://github.com/jstedfast/MimeKit/blob/master/ReleaseNotes.md for the complete list of changes and migration notes.
+MimeKit.Cryptography 5.1.0 highlights:
 
-* MimeKit.Cryptography contains the S/MIME, PGP/MIME, DKIM, ARC and DMARC support that was previously part of MimeKit. Call CryptographyModule.Initialize () during startup, and add a using MimeKit.Cryptography; directive for the MimeMessage.Sign (), Encrypt () and SignAndEncrypt () extension methods.
-* Visitors that handle signed or encrypted entities must now derive from CryptographicMimeVisitor.
-* CryptographyContext no longer registers a default S/MIME context. Applications must explicitly register the context they want. This makes MimeKit AOT-compatible.
-* Added DmarcVerifier and DmarcRecord for DMARC validation.
-* Replaced IDkimPublicKeyLocator with the more general IDnsResolver interface, and DKIM key records are now parsed more strictly per RFC 6376.
-* DkimVerifier.Verify () now returns a DkimSignatureValidationResult describing why a signature did not pass, and ArcVerifier.Verify () now provides diagnostics for ARC chain validation failures.
-* MimeMessage.Sign () and SignAndEncrypt () overloads that do not take a DigestAlgorithm now use SHA-256 instead of SHA-1.
-* Moved the digest algorithm preference APIs from CryptographyContext to OpenPgpContext.
-* Removed previously obsoleted APIs, including the obsolete DkimSigner, ArcSigner and IX509CertificateDatabase APIs.
+* Added Autocrypt Level 1.1 support, including peer-state updates, encryption recommendations, and setup messages.
+* DKIM results now report cryptographic validity, signature timestamps, and signed body coverage. ARC can optionally reject an expired ARC-Message-Signature.
+* DKIM and ARC verification now reject signatures that claim to cover more bytes than the canonicalized body contains.
+
+Full release notes and compatibility changes: https://github.com/jstedfast/MimeKit/blob/master/ReleaseNotes.md
     </releaseNotes>
     <copyright>.NET Foundation and Contributors</copyright>
     <language>en-US</language>
@@ -61,37 +57,37 @@ MimeKit 5.0 is a major release containing a number of breaking changes. See http
     <dependencies>
       <group targetFramework="net462">
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.0.0" />
+        <dependency id="MimeKit.Core" version="5.1.0" />
       </group>
       <group targetFramework="net47">
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.0.0" />
+        <dependency id="MimeKit.Core" version="5.1.0" />
       </group>
       <group targetFramework="net48">
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.0.0" />
+        <dependency id="MimeKit.Core" version="5.1.0" />
       </group>
       <group targetFramework="net8.0">
         <dependency id="System.Security.Cryptography.Pkcs" version="10.0.13" />
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.0.0" />
+        <dependency id="MimeKit.Core" version="5.1.0" />
       </group>
       <group targetFramework="net10.0">
         <dependency id="System.Security.Cryptography.Pkcs" version="10.0.13" />
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.0.0" />
+        <dependency id="MimeKit.Core" version="5.1.0" />
       </group>
       <group targetFramework="netstandard2.0">
         <dependency id="System.Security.Cryptography.Pkcs" version="10.0.13" />
         <dependency id="System.Data.DataSetExtensions" version="4.5.0" />
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.0.0" />
+        <dependency id="MimeKit.Core" version="5.1.0" />
       </group>
       <group targetFramework="netstandard2.1">
         <dependency id="System.Security.Cryptography.Pkcs" version="10.0.13" />
         <dependency id="System.Text.Encoding.CodePages" version="10.0.0" />
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.0.0" />
+        <dependency id="MimeKit.Core" version="5.1.0" />
       </group>
     </dependencies>
   </metadata>

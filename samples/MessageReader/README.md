@@ -74,7 +74,7 @@ msbuild .\samples\MessageReader\MessageReader.sln -restore -p:Configuration=Debu
 .\samples\MessageReader\MessageReader\bin\Debug\MessageReader.exe
 ```
 
-The sample references the MimeKit project in this checkout. On startup it displays
+The sample uses MimeKit from NuGet. On startup it displays
 the bundled `xamarin3.eml` message.
 
 The sample's NUnit project checks the email policy, inline-resource resolution,

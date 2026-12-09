@@ -4,6 +4,9 @@
 
 ### Compatibility Notes
 
+* `ITextPart` now requires an `IsMarkdown` getter. Applications that implement `ITextPart`
+  directly must add this getter when upgrading. For `text/markdown` parts, `TextPart.Format`
+  now returns `TextFormat.Markdown` instead of `TextFormat.Plain`.
 * Bare mailbox addresses without a domain are now rejected by default, including in mixed
   address lists. `ParserOptions.AllowAddressesWithoutDomain` is obsolete and scheduled for
   removal in 6.0, but can still be set to `true` when reading legacy mail. Addresses enclosed

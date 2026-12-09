@@ -11,9 +11,7 @@ cd samples/MimeAnalyzer
 dotnet build
 ```
 
-The project currently uses a `ProjectReference` to the in-tree `MimeKit` project because the
-compliance API has not shipped yet. Once MimeKit 5.0 is released, this can be swapped for a
-regular `PackageReference`.
+The build restores MimeKit from NuGet.
 
 ## Usage
 

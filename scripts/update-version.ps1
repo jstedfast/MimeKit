@@ -95,13 +95,17 @@ function Update-SamplePackageReferenceVersion {
     $project.PreserveWhitespace = $True
     $project.Load($ProjectFile)
     $xmlns = $project.Project.GetAttribute("xmlns")
-    if ($null -ne $xmlns) {
+    if ($xmlns) {
         $ns = New-Object System.Xml.XmlNamespaceManager($project.NameTable)
         $ns.AddNamespace("ns", $xmlns)
         $packageReference = $project.SelectSingleNode("ns:Project/ns:ItemGroup/ns:PackageReference[@Include='$PackageName']", $ns)
     } else {
         $packageReference = $project.SelectSingleNode("/Project/ItemGroup/PackageReference[@Include='$PackageName']")
     }
+    if ($null -eq $packageReference) {
+        return
+    }
+
     $packageReference.Version = $PackageVersion
     $project.Save($ProjectFile)
 }

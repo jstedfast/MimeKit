@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2011/08/nuspec.xsd">
   <metadata minClientVersion="2.12">
     <id>MimeKit.Core</id>
-    <version>5.0.0</version>
+    <version>5.1.0</version>
     <title>MimeKit.Core</title>
     <authors>Jeffrey Stedfast</authors>
     <owners>Jeffrey Stedfast</owners>
@@ -22,18 +22,13 @@
     </description>
     <summary>An Open Source library for creating and parsing MIME messages and Unix mbox files on desktop and mobile platforms.</summary>
     <releaseNotes>
-MimeKit 5.0 is a major release containing a number of breaking changes. See https://github.com/jstedfast/MimeKit/blob/master/ReleaseNotes.md for the complete list of changes and migration notes.
+MimeKit.Core 5.1.0 highlights:
 
-* Split MimeKit into two packages: MimeKit.Core (MIME creation and parsing) and MimeKit.Cryptography (S/MIME, PGP/MIME, DKIM, ARC and DMARC). The MimeKit package is now a meta-package that references both. MimeKitLite has been retired; use MimeKit.Core instead.
-* Promoted the new MIME parser: ExperimentalMimeParser has been renamed to MimeParser, and the previous implementation has been renamed to LegacyMimeParser. MimeParser no longer derives from MimeReader.
-* MimeParser now round-trips messages byte-for-byte, including truncated messages.
-* Added an API for reporting MIME compliance violations found while parsing (MimeReader.ComplianceLogger and MimeComplianceOptions).
-* Redesigned the TNEF API and added TnefWriter and TnefPropertyWriter. The TNEF reader has also been hardened against malformed input.
-* Added the RtfToText and RtfToHtml text converters.
-* Added ParserOptions.MaxHeaderLength, HtmlTokenizer.MaxElementDepth and HtmlToHtml.MaxElementDepth resource limits.
-* Brought HtmlTokenizer into conformance with the html5lib tokenizer test suite.
-* Removed previously obsoleted APIs.
-* Numerous performance improvements, including SIMD-accelerated uuencode/uudecode, faster base64, quoted-printable and MimeReader content scanning, and fewer allocations in HtmlTokenizer and HtmlToHtml.
+* Added HtmlToMarkdown and TextUtils.TryFindUrl. Custom ITextPart implementations must now provide an IsMarkdown getter.
+* Added opt-in recovery for misnested HTML formatting and a whitespace-preserving mode for TextToHtml.
+* Raised the default header length limit to 32 KiB and improved multipart diagnostics. Bare mailbox addresses without a domain are now rejected by default.
+
+Full release notes and compatibility changes: https://github.com/jstedfast/MimeKit/blob/master/ReleaseNotes.md
     </releaseNotes>
     <copyright>.NET Foundation and Contributors</copyright>
     <language>en-US</language>

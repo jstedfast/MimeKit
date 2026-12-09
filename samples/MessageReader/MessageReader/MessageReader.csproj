@@ -88,12 +88,7 @@
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="HtmlSanitizer" Version="9.2.1039" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\..\..\MimeKit\MimeKit.csproj">
-      <Project>{e6c4c989-dbc0-82af-44be-33a47a766e21}</Project>
-      <Name>MimeKit</Name>
-    </ProjectReference>
+    <PackageReference Include="MimeKit" Version="5.1.0" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
   <!-- To modify your build process, add your task inside one of the targets below and uncomment it. 
