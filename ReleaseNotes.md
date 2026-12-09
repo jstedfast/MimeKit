@@ -1,6 +1,6 @@
 # Release Notes
 
-## MimeKit 5.1.0 (unreleased)
+## MimeKit 5.1.0 (2026-12-08)
 
 ### Compatibility Notes
 
