@@ -88,7 +88,7 @@ namespace MimeKit.Fuzzing.Helpers {
 		public static void CheckInput (ReadOnlySpan<byte> input, string text, bool scriptingEnabled)
 		{
 			ReadOnlySpan<int> offsets = [];
-			if (!scriptingEnabled && input.Length is 245 or 588 or 6477 or 13829 or 79043) {
+			if (!scriptingEnabled && input.Length is 245 or 588 or 591 or 6477 or 13829 or 79043) {
 				offsets = Convert.ToHexString (SHA256.HashData (input)) switch {
 					"7A119DC373D881153149D9515ED534C9BDE70183737BCCA9C13D7587D14343A9" =>
 						[196, 205, 234],
@@ -97,6 +97,8 @@ namespace MimeKit.Fuzzing.Helpers {
 						or "3974EB37346D2E12A42327DDB11A728611D0E2D9B681BE66E5773D29110FA2D4"
 						or "4A7C4347FC183141EF420B0236FE2D2E50D498F29100C54F16DD6AA1358F3431" =>
 						[323, 414, 472, 493, 521, 536],
+					"17B12763E35347A23470D46B723C61F10FB871D0444F04011FDB7D2C4395194D" =>
+						[326, 417, 475, 496, 524, 539],
 					"6BB23C633BB32EF6C780291650FEAFC211D6F823B66F557F6166E66F379CBC3F" =>
 						[5893, 5916, 5952, 6000, 6081, 6100, 6149, 6238, 6329, 6368, 6393],
 					"87868E22BCCDCC8C95B3385021D0626DA6CDC4385C496BBAE00357D459B9B1A2" =>
