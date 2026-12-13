@@ -9,6 +9,9 @@
 
 ### Bug Fixes
 
+* Fixed `HtmlToHtml` leaving formatting elements open when unwrapping `noscript`, causing
+  subsequent SVG or MathML content to change on reconversion.
+  (issue [jstedfast/gmime#213](https://github.com/jstedfast/gmime/issues/213))
 * Fixed `HtmlToHtml` changing its output on a second conversion when a formatting end tag
   exceeds the element-depth limit. (issue [#1299](https://github.com/jstedfast/MimeKit/issues/1299))
 

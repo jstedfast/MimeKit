@@ -840,6 +840,45 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestUnwrapNoScriptClosesFormatting (
+			[Values ("i", "b", "em", "font")] string name,
+			[Values (false, true)] bool chunked, [Values (false, true)] bool invokeCallback)
+		{
+			var input = $"><noscript><{name}>one</noscript><svg></{name}>";
+			var expected = $"><{name}>one</{name}><svg></{name}>";
+			var endTags = new List<string> ();
+			var converter = new HtmlToHtml {
+				HtmlTagCallback = (ctx, writer) => {
+					if (ctx.TagName == name) {
+						if (ctx.IsEndTag)
+							endTags.Add (ctx.TagName);
+						else
+							ctx.InvokeCallbackForEndTag = invokeCallback;
+					}
+					ctx.WriteTag (writer, true);
+				}
+			};
+			using var stream = new IO.ChunkedReadStream (Encoding.UTF8.GetBytes (input), chunked ? 1 : 4096);
+			using var writer = new StringWriter ();
+
+			converter.Convert (stream, writer);
+
+			Assert.That (writer.ToString (), Is.EqualTo (expected));
+			Assert.That (endTags.Count, Is.EqualTo (invokeCallback ? 2 : 1));
+			Assert.That (converter.Convert (expected), Is.EqualTo (expected), "Convert again");
+		}
+
+		[TestCase ("><noscript><i><b></noscript><svg></b></i>", "><i><b></b></i><svg></b></i>")]
+		[TestCase ("><noscript><i><i></noscript><svg></i>", "><i><i></i></i><svg></i>")]
+		public void TestUnwrapNoScriptClosesNestedFormatting (string input, string expected)
+		{
+			var converter = new HtmlToHtml ();
+
+			Assert.That (converter.Convert (input), Is.EqualTo (expected));
+			Assert.That (converter.Convert (expected), Is.EqualTo (expected), "Convert again");
+		}
+
+		[Test]
 		public void TestParagraphClosesAnchorBeforeSvg ([Values (false, true)] bool recover)
 		{
 			const string input = "<p><a><p><svg></a><title>sample</title>";

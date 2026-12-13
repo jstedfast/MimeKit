@@ -389,6 +389,11 @@ namespace MimeKit.Text {
 			return tag.Id == HtmlTagId.Unknown && tag.Name.Equals ("template", StringComparison.OrdinalIgnoreCase);
 		}
 
+		static bool IsFormatting (HtmlOpenElementStack.ClosedElement element, bool anchorsOnly)
+		{
+			return !element.IsForeign && (anchorsOnly ? element.Id == HtmlTagId.A : element.Id.IsFormattingElement ());
+		}
+
 		// Get whether a start tag remains within the <head> element according to the "in head" insertion mode rules.
 		// Any other start tag implicitly closes the <head> element (browsers then insert it into the <body>).
 		static bool IsAllowedInHead (HtmlTagToken tag)
@@ -525,27 +530,27 @@ namespace MimeKit.Text {
 					return element.IsSpecial && !(unwrapNoScript && element.Id == HtmlTagId.NoScript);
 				}
 
-				void CloseImplicitAnchors (int first)
+				void CloseImplicitFormatting (int first, bool anchorsOnly)
 				{
 					var closed = treeConstruction.ClosedElements;
-					int lastAnchor = closed.Count - 1;
+					int lastFormatting = closed.Count - 1;
 					long blocks = 0;
 
-					while (lastAnchor >= first && closed[lastAnchor].Id != HtmlTagId.A)
-						lastAnchor--;
+					while (lastFormatting >= first && !IsFormatting (closed[lastFormatting], anchorsOnly))
+						lastFormatting--;
 
-					for (int i = first; i <= lastAnchor; i++) {
+					for (int i = first; i <= lastFormatting; i++) {
 						var element = closed[i];
 
 						if (IsRetainedBlock (element))
 							blocks += element.Count;
 
-						if (element.Id != HtmlTagId.A || stack.Peek ("a")?.DeleteEndTag == true)
+						if (!IsFormatting (element, anchorsOnly) || stack.Peek (element.Name)?.DeleteEndTag == true)
 							continue;
 
-						// Don't move every nested anchor across the same blocks. Close shared blocks
+						// Don't move every nested formatting element across the same blocks. Close shared blocks
 						// once instead, so the number of synthesized tags stays linear in the input.
-						if (blocks >= HtmlTreeConstruction.FormattingMoveLimit && (i < lastAnchor || element.Count > 1)) {
+						if (blocks >= HtmlTreeConstruction.FormattingMoveLimit && (i < lastFormatting || element.Count > 1)) {
 							for (int j = first; j < i; j++) {
 								if (IsRetainedBlock (closed[j]))
 									WriteImplicitEndTags (closed[j]);
@@ -557,8 +562,8 @@ namespace MimeKit.Text {
 
 						var endTag = new HtmlTagToken (element.Name, true);
 
-						for (int n = 0; n < element.Count && stack.Peek ("a")?.DeleteEndTag != true; n++) {
-							// Each full group consumes an end tag just to move the anchor on reparse.
+						for (int n = 0; n < element.Count && stack.Peek (element.Name)?.DeleteEndTag != true; n++) {
+							// Each full group consumes an end tag just to move the formatting element on reparse.
 							// Only the final end tag closes it and pops the callback context.
 							for (long moves = blocks / HtmlTreeConstruction.FormattingMoveLimit; moves > 0; moves--)
 								ProcessEndTag (endTag, HtmlTreeConstruction.TagDisposition.FormattingMoved);
@@ -613,12 +618,12 @@ namespace MimeKit.Text {
 
 						// A new paragraph can pop an HTML anchor that a browser will reconstruct before a
 						// later <svg>. Without recovery, explicitly close the anchor while it is still in scope.
-						// An omitted </noscript> also needs an explicit close for anchors nested inside it.
-						bool closeAnchors = (!tag.IsEndTag && tag.Id == HtmlTagId.P) ||
-							(tag.IsEndTag && tag.Id == HtmlTagId.NoScript && unwrapNoScript);
+						// An omitted </noscript> also needs explicit closes for formatting nested inside it.
+						bool closeAnchors = !tag.IsEndTag && tag.Id == HtmlTagId.P;
+						bool closeFormatting = tag.IsEndTag && tag.Id == HtmlTagId.NoScript && unwrapNoScript;
 
-						if (closeAnchors && !tokenizer.EnableFormattingRecovery && !stack.SuppressContent)
-							CloseImplicitAnchors (lastForeign + 1);
+						if ((closeAnchors || closeFormatting) && !tokenizer.EnableFormattingRecovery && !stack.SuppressContent)
+							CloseImplicitFormatting (lastForeign + 1, closeAnchors);
 
 						treeConstruction.ClearClosedElements ();
 
