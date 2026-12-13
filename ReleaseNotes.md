@@ -7,6 +7,11 @@
 * Updated `System.Security.Cryptography.Pkcs` and its transitive `Microsoft.Bcl.Cryptography`
   dependency to 10.0.16.
 
+### Bug Fixes
+
+* Fixed `HtmlToHtml` changing its output on a second conversion when a formatting end tag
+  exceeds the element-depth limit. (issue [#1299](https://github.com/jstedfast/MimeKit/issues/1299))
+
 ## MimeKit 5.1.0 (2026-12-08)
 
 ### Compatibility Notes

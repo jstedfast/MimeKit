@@ -120,6 +120,39 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert ("<div>ok</div>"), Is.EqualTo ("<div>ok</div>"));
 		}
 
+		[Test]
+		public void TestDepthLimitDuringFormattingEndTag (
+			[Values ("</b>", "</B a='x'>", "</b/>")] string endTag,
+			[Values (false, true)] bool chunked, [Values (false, true)] bool callback)
+		{
+			const string prefix = "<b><b><div><svg><x>";
+			var input = prefix + endTag + "<img src=x>";
+			var expected = prefix + HtmlUtils.HtmlEncode (endTag + "<img src=x>");
+			var converter = new HtmlToHtml { MaxElementDepth = 4 };
+			using var stream = new IO.ChunkedReadStream (Encoding.UTF8.GetBytes (input), chunked ? 1 : 4096);
+			using var writer = new StringWriter ();
+			var tags = new List<string> ();
+
+			if (callback) {
+				converter.HtmlTagCallback = (ctx, htmlWriter) => {
+					tags.Add (ctx.IsEndTag ? "/" + ctx.TagName : ctx.TagName);
+					ctx.WriteTag (htmlWriter, true);
+				};
+			}
+
+			converter.Convert (stream, writer);
+
+			Assert.That (writer.ToString (), Is.EqualTo (expected));
+			if (callback)
+				Assert.That (tags, Is.EqualTo (new[] { "b", "b", "div", "svg", "x" }));
+			converter.MaxElementDepth = 4096;
+			Assert.That (converter.Convert (expected), Is.EqualTo (expected), "Convert again");
+
+			converter.MaxElementDepth = 4;
+			converter.LimitExceededBehavior = HtmlLimitExceededBehavior.Throw;
+			Assert.Throws<FormatException> (() => converter.Convert (input));
+		}
+
 		void ReplaceUrlsWithFileNames (HtmlTagContext ctx, HtmlWriter htmlWriter)
 		{
 			if (ctx.TagId == HtmlTagId.Image) {

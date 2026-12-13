@@ -1153,6 +1153,17 @@ namespace MimeKit.Text {
 			else if (treeConstruction.FormattingRecoveryExceeded)
 				OnLimitExceeded (HtmlComplianceViolation.FormattingRecoveryLimitExceeded, true);
 
+			// A failed stack update cannot describe the closures caused by an end tag. Keep it literal
+			// so that reparsing the output cannot close foreign elements that the converter left open.
+			if (token.IsEndTag && treeConstruction.DepthExceeded) {
+				if (data.Length == 0 || data[data.Length - 1] != '>')
+					data.Append ('>');
+
+				tag = null;
+
+				return EmitDataToken (true, false)!;
+			}
+
 			data.Length = 0;
 			tag = null;
 
@@ -1744,7 +1755,6 @@ namespace MimeKit.Text {
 					break;
 				case '>':
 					tag = CreateTagToken (name.ToCachedString (), isEndTag);
-					data.Length = 0;
 					name.Length = 0;
 
 					return EmitTagToken ();

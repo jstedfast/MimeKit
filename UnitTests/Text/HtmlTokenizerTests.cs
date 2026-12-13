@@ -101,6 +101,17 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestDepthLimitDuringFormattingEndTag (
+			[Values ("</b>", "</B a='x'>", "</b/>")] string endTag, [Values (false, true)] bool chunked)
+		{
+			var input = "<b><b><div><svg><x>" + endTag + "<img src=x>";
+			using var stream = new UnitTests.IO.ChunkedReadStream (Encoding.UTF8.GetBytes (input), chunked ? 1 : 4096);
+			var tokenizer = new HtmlTokenizer (stream) { MaxElementDepth = 4 };
+
+			Assert.That (DescribeTokens (tokenizer), Is.EqualTo ("Tag(b) Tag(b) Tag(div) Tag(svg) Tag(x) Data(" + endTag + "<img src=x>)"));
+		}
+
+		[Test]
 		public void TestUnsupportedFormattingDescendantPreservesLiteralTail ()
 		{
 			const string tail = "note</custom-note></p><p>footer</p>";
