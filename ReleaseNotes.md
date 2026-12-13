@@ -1,5 +1,12 @@
 # Release Notes
 
+## MimeKit 5.1.1 (Unreleased)
+
+### New Features and Improvements
+
+* Updated `System.Security.Cryptography.Pkcs` and its transitive `Microsoft.Bcl.Cryptography`
+  dependency to 10.0.16.
+
 ## MimeKit 5.1.0 (2026-12-08)
 
 ### Compatibility Notes
