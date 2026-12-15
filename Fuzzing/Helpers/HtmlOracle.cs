@@ -117,6 +117,9 @@ namespace MimeKit.Fuzzing.Helpers {
 				Convert.ToHexString (SHA256.HashData (input)) is "91A9E5970FABC0B27DCFB1E9B55D91F3209FD9CAF74620AACE79C3BAD4F3AAEB"
 					or "1A67458513C4E5E3B4A53EC0E03F521A4012BF7ABABDD74314D510444B57297E") {
 				offsets = [85, 114];
+			} else if (scriptingEnabled && input.Length == 588 &&
+				Convert.ToHexString (SHA256.HashData (input)) == "AC3C5BC688706E333EB7943A4C1B27BCD2EA297D14B47FDF86A369321A0971F3") {
+				offsets = [323, 414, 472, 493, 521, 536];
 			} else if (scriptingEnabled && input.Length == 589 &&
 				Convert.ToHexString (SHA256.HashData (input)) == "C0891222F1606D6272B3E2F96864871D518643DFE7949F2B1D09388CB361DF16") {
 				offsets = [323, 414, 473, 494, 522, 537];
