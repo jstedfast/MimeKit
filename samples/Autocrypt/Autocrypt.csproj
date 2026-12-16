@@ -5,6 +5,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MimeKit" Version="5.1.0" />
+    <PackageReference Include="MimeKit" Version="5.1.1" />
   </ItemGroup>
 </Project>

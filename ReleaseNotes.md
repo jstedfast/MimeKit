@@ -1,19 +1,22 @@
 # Release Notes
 
-## MimeKit 5.1.1 (Unreleased)
+## MimeKit 5.1.1 (2026-12-16)
 
-### New Features and Improvements
+### Security Fixes
 
 * Updated `System.Security.Cryptography.Pkcs` and its transitive `Microsoft.Bcl.Cryptography`
-  dependency to 10.0.16.
+  dependency to 10.0.16 to address
+  [CVE-2026-128145](https://github.com/advisories/GHSA-jhxf-6qff-p2jg), a denial-of-service
+  vulnerability when validating crafted JSON or CBOR input.
 
 ### Bug Fixes
 
 * Fixed `HtmlToHtml` leaving formatting elements open when unwrapping `noscript`, causing
   subsequent SVG or MathML content to change on reconversion.
   (issue [jstedfast/gmime#213](https://github.com/jstedfast/gmime/issues/213))
-* Fixed `HtmlToHtml` changing its output on a second conversion when a formatting end tag
-  exceeds the element-depth limit. (issue [#1299](https://github.com/jstedfast/MimeKit/issues/1299))
+* Fixed `HtmlTokenizer` handling of formatting end tags that exceed the element-depth limit,
+  preventing `HtmlToHtml` output from changing on a second conversion.
+  (issue [#1299](https://github.com/jstedfast/MimeKit/issues/1299))
 
 ## MimeKit 5.1.0 (2026-12-08)
 

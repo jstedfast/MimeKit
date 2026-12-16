@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2011/08/nuspec.xsd">
   <metadata minClientVersion="2.12">
     <id>MimeKit.Core</id>
-    <version>5.1.0</version>
+    <version>5.1.1</version>
     <title>MimeKit.Core</title>
     <authors>Jeffrey Stedfast</authors>
     <owners>Jeffrey Stedfast</owners>
@@ -22,11 +22,10 @@
     </description>
     <summary>An Open Source library for creating and parsing MIME messages and Unix mbox files on desktop and mobile platforms.</summary>
     <releaseNotes>
-MimeKit.Core 5.1.0 highlights:
+MimeKit.Core 5.1.1 highlights:
 
-* Added HtmlToMarkdown and TextUtils.TryFindUrl. Custom ITextPart implementations must now provide an IsMarkdown getter.
-* Added opt-in recovery for misnested HTML formatting and a whitespace-preserving mode for TextToHtml.
-* Raised the default header length limit to 32 KiB and improved multipart diagnostics. Bare mailbox addresses without a domain are now rejected by default.
+* Fixed HtmlToHtml leaving formatting elements open when unwrapping noscript, causing subsequent SVG or MathML content to change on reconversion.
+* Fixed HtmlTokenizer handling of formatting end tags that exceed the element-depth limit, preventing HtmlToHtml output from changing on a second conversion.
 
 Full release notes and compatibility changes: https://github.com/jstedfast/MimeKit/blob/master/ReleaseNotes.md
     </releaseNotes>
