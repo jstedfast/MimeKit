@@ -101,6 +101,24 @@ namespace UnitTests.Text {
 		}
 
 		[Test]
+		public void TestParagraphStartReconstructsAnchorBeforeScript (
+			[Values (false, true)] bool scriptingEnabled, [Values (false, true)] bool recovery)
+		{
+			const string html = "<a><p><svg></a><<a><p><svg></a><script><!--</script><scripts>";
+			var tokenizer = new HtmlTokenizer (new StringReader (html)) {
+				EnableFormattingRecovery = recovery,
+				ScriptingEnabled = scriptingEnabled,
+				LimitExceededBehavior = HtmlLimitExceededBehavior.Throw
+			};
+
+			// Only the reconstructed anchor lets </a> close the SVG, making <script> an HTML script element.
+			// Its content is then tokenized as script data, exposing the <scripts> start tag after </script>.
+			var tail = recovery ? "Tag(script) Data(<!--) EndTag(script) Tag(scripts)" : "Tag(script) Comment(</script><scripts>)";
+			Assert.That (DescribeTokens (tokenizer), Does.EndWith (
+				"Tag(a) Tag(p) Tag(svg) EndTag(a) Data(<) Tag(a) Tag(p) Tag(svg) EndTag(a) " + tail));
+		}
+
+		[Test]
 		public void TestDepthLimitDuringFormattingEndTag (
 			[Values ("</b>", "</B a='x'>", "</b/>")] string endTag, [Values (false, true)] bool chunked)
 		{
