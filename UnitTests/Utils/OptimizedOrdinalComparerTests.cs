@@ -47,5 +47,15 @@ namespace UnitTests.Utils {
 
 			Assert.Throws<ArgumentNullException> (() => comparer.GetHashCode (null));
 		}
+
+		[TestCase ("A\0b")]
+		[TestCase ("AB\0c")]
+		public void TestHashIncludesCharactersAfterNull (string value)
+		{
+			var comparer = new OptimizedOrdinalIgnoreCaseComparer ();
+
+			Assert.That (comparer.GetHashCode (value.ToUpperInvariant ()), Is.EqualTo (comparer.GetHashCode (value)));
+			Assert.That (comparer.GetHashCode (value + "x"), Is.Not.EqualTo (comparer.GetHashCode (value + "y")));
+		}
 	}
 }
