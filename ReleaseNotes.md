@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+* Fixed excessive CPU use when loading TNEF messages and attachments with repeated legacy attributes.
 * Fixed excessive CPU use when inserting malformed header fields on .NET Framework
   and in the .NET Standard 2.0 build.
 * Fixed quadratic copying in `MimeParser` when preserving multiple invalid lines before

@@ -628,16 +628,18 @@ namespace UnitTests.Tnef {
 
 			properties.WriteStringProperty (TnefPropertyTag.SubjectW, "MAPI subject");
 			properties.WriteInt32Property (TnefPropertyTag.Importance, 0);
+			properties.WriteStringProperty (TnefPropertyTag.SubjectW, "Second MAPI subject");
 
 			// Note: The legacy attributes are processed both before and after the MAPI properties.
 			builder.WriteAttribute (TnefAttributeLevel.Message, TnefAttributeTag.Subject, StringPayload ("Legacy subject"));
+			builder.WriteAttribute (TnefAttributeLevel.Message, TnefAttributeTag.Subject, StringPayload ("Duplicate legacy subject"));
 			builder.WriteMapiProperties (TnefAttributeLevel.Message, properties);
 			builder.WriteAttribute (TnefAttributeLevel.Message, TnefAttributeTag.Priority, Int16Payload (1));
 
 			using (var message = await LoadAsync (builder, async)) {
 				Assert.That (message.Subject, Is.EqualTo ("MAPI subject"));
 				Assert.That (message.Properties.GetInt32 (TnefPropertyTag.Importance), Is.EqualTo (0));
-				Assert.That (message.Properties.Count (p => p.Tag.Id == TnefPropertyId.Subject), Is.EqualTo (1));
+				Assert.That (message.Properties.Select (p => p.Value), Is.EqualTo (new object[] { "MAPI subject", 0, "Second MAPI subject" }));
 			}
 		}
 
@@ -646,6 +648,23 @@ namespace UnitTests.Tnef {
 
 		[Test]
 		public Task TestMapiPropertiesTakePrecedenceAsync () => RunTestMapiPropertiesTakePrecedenceAsync (true);
+
+		[Test]
+		public void TestLegacyReplacementPreservesFirstRetainedMapiProperty ()
+		{
+			var builder = new TnefPropertySetBuilder ();
+			var tag = TnefPropertyTag.SubjectW;
+			var name = new TnefNameId (Guid.Empty, "test");
+
+			builder.AddLegacy (tag, "legacy", Encoding.Unicode);
+			builder.Add (new TnefProperty (tag, name, 1, "named", Encoding.Unicode));
+			builder.Add (new TnefProperty (tag, null, 0, null, Encoding.Unicode));
+			Assert.That (builder.GetString (tag.Id), Is.EqualTo ("legacy"));
+
+			builder.Add (new TnefProperty (tag, null, 1, "unnamed", Encoding.Unicode));
+			Assert.That (builder.GetString (tag.Id), Is.EqualTo ("named"));
+			Assert.That (builder.ToPropertySet ().Select (p => p.Value), Is.EqualTo (new object[] { "named", null, "unnamed" }));
+		}
 
 		async Task RunTestBodiesAsync (bool async)
 		{

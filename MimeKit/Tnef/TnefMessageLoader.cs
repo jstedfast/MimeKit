@@ -38,56 +38,55 @@ namespace MimeKit.Tnef {
 	// When both are present, the MAPI property takes precedence ([MS-OXTNEF] section 2.1.3.4).
 	sealed class TnefPropertySetBuilder
 	{
-		readonly List<TnefProperty> properties = new List<TnefProperty> ();
-		HashSet<TnefPropertyId>? legacy;
-
-		int IndexOf (TnefPropertyId id)
-		{
-			for (int i = 0; i < properties.Count; i++) {
-				if (properties[i].Tag.Id == id)
-					return i;
-			}
-
-			return -1;
-		}
+		readonly Dictionary<TnefPropertyId, int> mapiIndexes = new Dictionary<TnefPropertyId, int> ();
+		readonly List<TnefProperty?> properties = new List<TnefProperty?> ();
+		Dictionary<TnefPropertyId, int>? legacyIndexes;
 
 		public void Add (TnefProperty property)
 		{
 			// Note: A MAPI property that has a value replaces the property that was decoded from a legacy attribute.
-			if (legacy != null && property.Name is null && property.Count > 0 && legacy.Remove (property.Tag.Id)) {
-				int index = IndexOf (property.Tag.Id);
+			var id = property.Tag.Id;
 
-				if (index != -1)
-					properties.RemoveAt (index);
+			if (legacyIndexes != null && property.Name is null && property.Count > 0 && legacyIndexes.TryGetValue (id, out int index)) {
+				legacyIndexes.Remove (id);
+
+				// Leave a hole so that other properties keep their indices and stream order.
+				properties[index] = null;
 			}
+
+			if (!mapiIndexes.ContainsKey (id))
+				mapiIndexes.Add (id, properties.Count);
 
 			properties.Add (property);
 		}
 
 		public void AddLegacy (TnefPropertyTag tag, object value, Encoding encoding)
 		{
-			if (IndexOf (tag.Id) != -1)
+			if (mapiIndexes.ContainsKey (tag.Id) || (legacyIndexes != null && legacyIndexes.ContainsKey (tag.Id)))
 				return;
 
-			legacy ??= new HashSet<TnefPropertyId> ();
-			legacy.Add (tag.Id);
+			legacyIndexes ??= new Dictionary<TnefPropertyId, int> ();
+			legacyIndexes.Add (tag.Id, properties.Count);
 
 			properties.Add (new TnefProperty (tag, null, 1, value, encoding));
 		}
 
 		public string? GetString (TnefPropertyId id)
 		{
-			int index = IndexOf (id);
+			if ((legacyIndexes is null || !legacyIndexes.TryGetValue (id, out int index)) && !mapiIndexes.TryGetValue (id, out index))
+				return null;
 
-			return index != -1 && properties[index].TryGetString (out var value) ? value : null;
+			return properties[index]!.Value.TryGetString (out var value) ? value : null;
 		}
 
 		public TnefPropertySet ToPropertySet ()
 		{
 			var set = new TnefPropertySet ();
 
-			for (int i = 0; i < properties.Count; i++)
-				set.Add (properties[i]);
+			for (int i = 0; i < properties.Count; i++) {
+				if (properties[i] is TnefProperty property)
+					set.Add (property);
+			}
 
 			return set;
 		}
