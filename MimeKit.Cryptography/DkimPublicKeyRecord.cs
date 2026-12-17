@@ -25,6 +25,7 @@
 //
 
 using System;
+using System.Threading;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 
@@ -33,6 +34,7 @@ using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Asn1.X509;
 using Org.BouncyCastle.Crypto.Parameters;
+using Org.BouncyCastle.Utilities;
 
 namespace MimeKit.Cryptography {
 	/// <summary>
@@ -49,6 +51,17 @@ namespace MimeKit.Cryptography {
 	/// </summary>
 	sealed class DkimPublicKeyRecord
 	{
+		sealed class CachedKey (DkimKeyType type, string encoding, AsymmetricKeyParameter key)
+		{
+			public readonly DkimKeyType Type = type;
+			public readonly string Encoding = encoding;
+			public readonly AsymmetricKeyParameter Key = key;
+		}
+
+		// Collisions evict one entry. Oversized encodings still parse but are never retained.
+		static readonly CachedKey?[] KeyCache = new CachedKey?[64];
+		const int MaxCachedEncodingLength = 4096;
+
 		DkimPublicKeyRecord (DkimKeyType keyType, AsymmetricKeyParameter? publicKey, List<string>? hashAlgorithms, bool testing, bool strict)
 		{
 			HashAlgorithms = hashAlgorithms;
@@ -154,6 +167,66 @@ namespace MimeKit.Cryptography {
 			}
 		}
 
+		static bool CanCacheKey (DkimKeyType keyType, string encoding)
+		{
+			if (encoding.Length > MaxCachedEncodingLength)
+				return false;
+
+			// RSA parsing honors thread-local and process-wide ASN.1 and modulus validation policies.
+			// Never populate or consult the shared cache under a custom policy.
+			return keyType != DkimKeyType.Rsa ||
+				(Properties.GetProperty (Properties.Asn1AllowUnsafeInteger) is null &&
+				 Properties.GetProperty (Properties.Asn1MaxDepth) is null &&
+				 Properties.GetProperty (Properties.Asn1MaxLimit) is null &&
+				 Properties.GetProperty (Properties.RsaAllowUnsafeModulus) is null &&
+				 Properties.GetProperty (Properties.RsaMaxSize) is null &&
+				 Properties.GetProperty (Properties.RsaMaxMRTests) is null);
+		}
+
+		static AsymmetricKeyParameter? GetPublicKey (DkimKeyType keyType, string encoding)
+		{
+			int slot = -1;
+
+			if (CanCacheKey (keyType, encoding)) {
+				slot = (int) ((uint) encoding.GetHashCode () % (uint) KeyCache.Length);
+
+				var cached = Volatile.Read (ref KeyCache[slot]);
+
+				if (cached != null && cached.Type == keyType && cached.Encoding == encoding)
+					return cached.Key;
+			}
+
+			byte[] data;
+
+			try {
+				data = Convert.FromBase64String (encoding);
+			} catch (FormatException) {
+				return null;
+			}
+
+			AsymmetricKeyParameter? key;
+
+			if (keyType == DkimKeyType.Ed25519) {
+				// The public key is the raw 32-byte Ed25519 public key. (RFC 8463, Section 4.2)
+				if (data.Length != Ed25519PublicKeyParameters.KeySize)
+					return null;
+
+				// BouncyCastle rejects encodings that do not decode to a point on the curve.
+				try {
+					key = new Ed25519PublicKeyParameters (data, 0);
+				} catch (ArgumentException) {
+					return null;
+				}
+			} else {
+				key = ParseRsaPublicKey (data);
+			}
+
+			if (key != null && slot >= 0)
+				Volatile.Write (ref KeyCache[slot], new CachedKey (keyType, encoding, key));
+
+			return key;
+		}
+
 		/// <summary>
 		/// Try to parse a DKIM public key record.
 		/// </summary>
@@ -242,30 +315,7 @@ namespace MimeKit.Cryptography {
 				return true;
 			}
 
-			byte[] data;
-
-			try {
-				data = Convert.FromBase64String (p);
-			} catch (FormatException) {
-				return false;
-			}
-
-			AsymmetricKeyParameter? key;
-
-			if (keyType == DkimKeyType.Ed25519) {
-				// The public key is the raw 32-byte Ed25519 public key. (RFC 8463, Section 4.2)
-				if (data.Length != Ed25519PublicKeyParameters.KeySize)
-					return false;
-
-				// BouncyCastle rejects encodings that do not decode to a point on the curve.
-				try {
-					key = new Ed25519PublicKeyParameters (data, 0);
-				} catch (ArgumentException) {
-					return false;
-				}
-			} else {
-				key = ParseRsaPublicKey (data);
-			}
+			var key = GetPublicKey (keyType, p);
 
 			if (key is null)
 				return false;

@@ -38,6 +38,33 @@ namespace UnitTests.Cryptography {
 		const string RsaKey = "MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDkHlOQoBTzWRiGs5V6NpP3idY6Wk08a5qhdR6wy5bdOKb2jLQiY/J16JYi0Qvx/byYzCNb3W91y3FutACDfzwQ/BC/e/8uBsCR+yz1Lxj+PL6lHvqMKrM3rG4hstT5QjvHO9PzoxZyVYLzBfO2EeC3Ip3G+2kryOTIKT+l/K4w3QIDAQAB";
 		const string Ed25519Key = "11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=";
 
+		[TestCase ("rsa", RsaKey)]
+		[TestCase ("ed25519", Ed25519Key)]
+		public void TestReusePublicKeyButNotRecord (string type, string key)
+		{
+			Assert.That (DkimPublicKeyRecord.TryParse ($"k={type}; p={key}", out var first), Is.True);
+			Assert.That (DkimPublicKeyRecord.TryParse ($"k={type}; p={key.Insert (10, " ")}; t=s; h=sha256", out var second), Is.True);
+			Assert.That (second.PublicKey, Is.SameAs (first.PublicKey));
+			Assert.That (second.IsStrict, Is.True);
+			Assert.That (second.HashAlgorithms, Is.EqualTo (new[] { "sha256" }));
+
+			var otherType = type == "rsa" ? "ed25519" : "rsa";
+			Assert.That (DkimPublicKeyRecord.TryParse ($"k={otherType}; p={key}", out _), Is.False);
+			Assert.That (DkimPublicKeyRecord.TryParse ($"k={type}; p=", out var revoked), Is.True);
+			Assert.That (revoked.IsRevoked, Is.True);
+		}
+
+		[Test]
+		public void TestCachedRsaKeyRespectsValidationPolicy ()
+		{
+			const string record = "k=rsa; p=" + RsaKey;
+			Assert.That (DkimPublicKeyRecord.TryParse (record, out _), Is.True);
+			var property = Org.BouncyCastle.Utilities.Properties.RsaMaxSize;
+			Org.BouncyCastle.Utilities.Properties.WithThreadProperty (property, "512", () => {
+				Assert.That (DkimPublicKeyRecord.TryParse (record, out _), Is.False);
+			});
+		}
+
 		[TestCase ("", TestName = "TestTryParseEmpty")]
 		[TestCase ("     ", TestName = "TestTryParseWhiteSpace")]
 		[TestCase ("v=DKIM1; x=abc; y=def", TestName = "TestTryParseNoKeyOrPublicKey")]
