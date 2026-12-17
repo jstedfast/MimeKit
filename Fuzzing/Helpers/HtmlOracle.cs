@@ -25,7 +25,6 @@
 //
 
 using System.Reflection;
-using System.Security.Cryptography;
 
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
@@ -83,57 +82,19 @@ namespace MimeKit.Fuzzing.Helpers {
 			return html.Replace ("\r\n", "\n").Replace ('\r', '\n').Replace ('\0', '\uFFFC');
 		}
 
-		// Allow only confirmed missing tags in the original inputs and scripting modes.
-		// Hash before normalization: even a newline-only mutation is a new fuzz case.
-		public static void CheckInput (ReadOnlySpan<byte> input, string text, bool scriptingEnabled)
+		// Browsers reconstruct misnested formatting in the input; the default tokenizer deliberately does not.
+		public static void CheckInput (string text, bool scriptingEnabled)
 		{
-			ReadOnlySpan<int> offsets = [];
-			if (!scriptingEnabled && input.Length is 245 or 588 or 591 or 596 or 6477 or 13829 or 79043) {
-				offsets = Convert.ToHexString (SHA256.HashData (input)) switch {
-					"7A119DC373D881153149D9515ED534C9BDE70183737BCCA9C13D7587D14343A9" =>
-						[196, 205, 234],
-					"A7FDB67D07FF2EF90650DF2AEB208084F2AA15754CD0D451E7ADAD8BFCE208CB"
-						or "B9E706F04B13740E618C506CE7ACC18C617A253EF11099585E7F32708A5D1FD5"
-						or "3974EB37346D2E12A42327DDB11A728611D0E2D9B681BE66E5773D29110FA2D4"
-						or "4A7C4347FC183141EF420B0236FE2D2E50D498F29100C54F16DD6AA1358F3431" =>
-						[323, 414, 472, 493, 521, 536],
-					"17B12763E35347A23470D46B723C61F10FB871D0444F04011FDB7D2C4395194D" =>
-						[326, 417, 475, 496, 524, 539],
-					"DC862E3472E4E415A41C5E801EF4918896AB0D6DC990B358A6AACC67CAE8322C" =>
-						[331, 422, 480, 501, 529, 544],
-					"6BB23C633BB32EF6C780291650FEAFC211D6F823B66F557F6166E66F379CBC3F" =>
-						[5893, 5916, 5952, 6000, 6081, 6100, 6149, 6238, 6329, 6368, 6393],
-					"87868E22BCCDCC8C95B3385021D0626DA6CDC4385C496BBAE00357D459B9B1A2" =>
-						[6540, 6631, 6689, 6710, 6738, 6753, 6914, 7011, 7112, 7145, 7170, 7346, 7374, 7398, 7484],
-					"4BFD0D054ABB8B7AAFC51020181DB61627B74F5E96998FC5AB17834306585DA5" =>
-						[18129, 18190, 18888, 29664, 29725, 30304, 30365, 31389, 37162, 37223, 37802, 37863,
-						 38550, 38611, 44625, 44686, 45257, 45318, 46005, 46066, 46764, 52536, 52597, 57443,
-						 57504, 58083, 58144, 58831, 58892, 59590, 69345, 69406, 69977, 70038, 70725, 70786,
-						 71484, 77258, 77320, 77899, 77960, 78648, 78709],
-					_ => []
-				};
-			} else if (scriptingEnabled && input.Length == 16057 &&
-				Convert.ToHexString (SHA256.HashData (input)) == "0240BDF2FA04F9EA3F91279271A329636962FFF83C537740D63763D34B1FCCD1") {
-				offsets = [11270];
-			} else if (scriptingEnabled && input.Length == 125 &&
-				Convert.ToHexString (SHA256.HashData (input)) is "91A9E5970FABC0B27DCFB1E9B55D91F3209FD9CAF74620AACE79C3BAD4F3AAEB"
-					or "1A67458513C4E5E3B4A53EC0E03F521A4012BF7ABABDD74314D510444B57297E") {
-				offsets = [85, 114];
-			} else if (scriptingEnabled && input.Length == 134 &&
-				Convert.ToHexString (SHA256.HashData (input)) == "497E1E118207E68194F1124E84F2DFFC28908852027BF92F589FCF655356399A") {
-				offsets = [85, 123];
-			} else if (scriptingEnabled && input.Length == 588 &&
-				Convert.ToHexString (SHA256.HashData (input)) == "AC3C5BC688706E333EB7943A4C1B27BCD2EA297D14B47FDF86A369321A0971F3") {
-				offsets = [323, 414, 472, 493, 521, 536];
-			} else if (scriptingEnabled && input.Length == 589 &&
-				Convert.ToHexString (SHA256.HashData (input)) == "C0891222F1606D6272B3E2F96864871D518643DFE7949F2B1D09388CB361DF16") {
-				offsets = [323, 414, 473, 494, 522, 537];
-			} else if (scriptingEnabled && input.Length == 646 &&
-				Convert.ToHexString (SHA256.HashData (input)) == "5B555E6B5AAECB23E6889B8316711117E6656ED6BC117940F7B9B1411C834E8A") {
-				offsets = [375, 466, 524, 545, 573, 588];
-			}
 			string html = Normalize (text);
-			Check (html, CreateTokenizer (html, scriptingEnabled), "Input", offsets);
+			var tokenizer = CreateTokenizer (html, scriptingEnabled);
+			tokenizer.EnableFormattingRecovery = true;
+			tokenizer.LimitExceededBehavior = HtmlLimitExceededBehavior.Throw;
+
+			try {
+				Check (html, tokenizer, "Input");
+			} catch (FormatException) when (tokenizer.TreeConstruction.FormattingRecoveryExceeded) {
+				// The bounded tracker stopped modeling the tree; browser equivalence no longer applies.
+			}
 		}
 
 		static HtmlTokenizer CreateTokenizer (string html, bool scriptingEnabled)
@@ -149,7 +110,7 @@ namespace MimeKit.Fuzzing.Helpers {
 			Check (html, CreateTokenizer (html, scriptingEnabled), what);
 		}
 
-		internal static void Check (string html, HtmlTokenizer tokenizer, string what, ReadOnlySpan<int> knownMissingTags = default)
+		internal static void Check (string html, HtmlTokenizer tokenizer, string what)
 		{
 			bool scriptingEnabled = tokenizer.ScriptingEnabled;
 			var created = new List<CreatedElement> ();
@@ -173,23 +134,9 @@ namespace MimeKit.Fuzzing.Helpers {
 
 			var document = new HtmlParser (options).ParseDocument (html);
 			var tags = Tokenize (html, tokenizer, out bool inFrameset);
-			bool restored = false;
-			if (!knownMissingTags.IsEmpty) {
-				var recovery = new HtmlTokenizer (new StringReader (html)) {
-					MaxElementDepth = tokenizer.MaxElementDepth,
-					ScriptingEnabled = scriptingEnabled,
-					EnableFormattingRecovery = true,
-					LimitExceededBehavior = HtmlLimitExceededBehavior.Throw
-				};
-				var recovered = Tokenize (html, recovery, out _);
-				foreach (int offset in knownMissingTags) {
-					if (recovered.TryGetValue (offset, out var tag) && tags.TryAdd (offset, tag))
-						restored = true;
-				}
-			}
 			var failure = Compare (document, created, tags, inFrameset);
 
-			if (failure is null && !restored)
+			if (failure is null)
 				return;
 
 			var mode = $"scripting {(scriptingEnabled ? "enabled" : "disabled")}";
@@ -203,10 +150,7 @@ namespace MimeKit.Fuzzing.Helpers {
 			}
 
 			if (confirmed != null)
-				throw new FuzzInvariantException ($"{what}: {confirmed} (AngleSharp: {failure ?? "agreement"})");
-
-			if (failure is null)
-				return;
+				throw new FuzzInvariantException ($"{what}: {confirmed} (AngleSharp: {failure})");
 
 			if (ignoredFailures++ < MaxReportedIgnoredFailures)
 				Console.Error.WriteLine ($"HtmlOracle: ignoring an AngleSharp bug that a browser does not share: {what} ({mode}): {failure}");
