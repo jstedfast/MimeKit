@@ -557,13 +557,20 @@ namespace MimeKit {
 		protected virtual void OnHeaderRead (Header header, int beginLineNumber, CancellationToken cancellationToken)
 		{
 			if (parsingMessageHeaders && header.IsInvalid && headers.Count == 0) {
-				if (preHeaderBuffer is null)
-					preHeaderBuffer = new byte[header.RawField.Length];
-				else if (header.RawField.Length + preHeaderLength > preHeaderBuffer.Length)
-					Array.Resize (ref preHeaderBuffer, header.RawField.Length + preHeaderLength);
+				int length = header.RawField.Length;
 
-				Buffer.BlockCopy (header.RawField, 0, preHeaderBuffer, preHeaderLength, header.RawField.Length);
-				preHeaderLength += header.RawField.Length;
+				if (length > MimeReader.MaxArrayLength - preHeaderLength)
+					throw new FormatException ("The combined pre-header length exceeds the maximum buffer size.");
+
+				int required = preHeaderLength + length;
+
+				if (preHeaderBuffer is null)
+					preHeaderBuffer = new byte[required];
+				else if (required > preHeaderBuffer.Length)
+					Array.Resize (ref preHeaderBuffer, MimeReader.NextGrowSize (preHeaderBuffer.Length, required));
+
+				Buffer.BlockCopy (header.RawField, 0, preHeaderBuffer, preHeaderLength, length);
+				preHeaderLength = required;
 			} else {
 				headers.Add (header);
 			}

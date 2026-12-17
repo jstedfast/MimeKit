@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed quadratic copying in `MimeParser` when preserving multiple invalid lines before
+  the first message header.
 * DKIM and ARC verification now reuse parsed public keys when DNS returns the same key
   material. Key rotation, revocation, and restrictions are still checked on every lookup.
 

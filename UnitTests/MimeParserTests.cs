@@ -418,6 +418,31 @@ namespace UnitTests {
 			}
 		}
 
+		static long MeasurePreHeaderAllocations (int lines)
+		{
+			var marker = string.Concat (Enumerable.Repeat (">From preheader\r\n", lines));
+			var text = "Content-Type: message/rfc822\r\n\r\n" + marker + "Subject: test\r\n\r\nbody";
+			using var stream = new MemoryStream (Encoding.ASCII.GetBytes (text), false);
+			var parser = new MimeParser (stream, MimeFormat.Entity);
+
+			long before = GC.GetAllocatedBytesForCurrentThread ();
+			using var message = parser.ParseMessage ();
+			long allocated = GC.GetAllocatedBytesForCurrentThread () - before;
+
+			var embedded = (MessagePart) message.Body;
+			Assert.That (Encoding.ASCII.GetString (embedded.Message.MboxMarker), Is.EqualTo (marker));
+			return allocated;
+		}
+
+		[Test]
+		public void TestPreHeaderAllocationsScaleLinearly ()
+		{
+			MeasurePreHeaderAllocations (8);
+			long baseline = MeasurePreHeaderAllocations (256);
+
+			Assert.That (MeasurePreHeaderAllocations (512), Is.LessThan (3 * baseline));
+		}
+
 		static byte[] CreateMessageThatFailsDuringBodyRead (out int throwOffset)
 		{
 			var headers = Encoding.ASCII.GetBytes ("Subject: broken\r\n\r\n");
