@@ -678,9 +678,14 @@ namespace MimeKit {
 		/// Try to parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns><see langword="true" /> if the address was successfully parsed; otherwise, <see langword="false" />.</returns>
 		/// <param name="options">The parser options to use.</param>
 		/// <param name="buffer">The input buffer.</param>
@@ -712,9 +717,14 @@ namespace MimeKit {
 		/// Try to parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns><see langword="true" /> if the address was successfully parsed; otherwise, <see langword="false" />.</returns>
 		/// <param name="buffer">The input buffer.</param>
 		/// <param name="startIndex">The starting index of the input buffer.</param>
@@ -729,9 +739,14 @@ namespace MimeKit {
 		/// Try to parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns><see langword="true" /> if the address was successfully parsed; otherwise, <see langword="false" />.</returns>
 		/// <param name="options">The parser options to use.</param>
 		/// <param name="buffer">The input buffer.</param>
@@ -762,9 +777,14 @@ namespace MimeKit {
 		/// Try to parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns><see langword="true" /> if the address was successfully parsed; otherwise, <see langword="false" />.</returns>
 		/// <param name="buffer">The input buffer.</param>
 		/// <param name="startIndex">The starting index of the input buffer.</param>
@@ -778,9 +798,14 @@ namespace MimeKit {
 		/// Try to parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns><see langword="true" /> if the address was successfully parsed; otherwise, <see langword="false" />.</returns>
 		/// <param name="options">The parser options to use.</param>
 		/// <param name="buffer">The input buffer.</param>
@@ -810,9 +835,14 @@ namespace MimeKit {
 		/// Try to parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns><see langword="true" /> if the address was successfully parsed; otherwise, <see langword="false" />.</returns>
 		/// <param name="buffer">The input buffer.</param>
 		/// <param name="mailbox">The parsed mailbox address.</param>
@@ -825,9 +855,14 @@ namespace MimeKit {
 		/// Try to parse the given text into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <example>
 		/// <code language="c#" source="Examples\InternetAddressExamples.cs" region="TryParseMailbox"/>
 		/// </example>
@@ -857,9 +892,14 @@ namespace MimeKit {
 		/// Try to parse the given text into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <example>
 		/// <code language="c#" source="Examples\InternetAddressExamples.cs" region="TryParseMailbox"/>
 		/// </example>
@@ -875,9 +915,14 @@ namespace MimeKit {
 		/// Parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns>The parsed <see cref="MailboxAddress"/>.</returns>
 		/// <param name="options">The parser options to use.</param>
 		/// <param name="buffer">The input buffer.</param>
@@ -916,9 +961,14 @@ namespace MimeKit {
 		/// Parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns>The parsed <see cref="MailboxAddress"/>.</returns>
 		/// <param name="buffer">The input buffer.</param>
 		/// <param name="startIndex">The starting index of the input buffer.</param>
@@ -942,9 +992,14 @@ namespace MimeKit {
 		/// Parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns>The parsed <see cref="MailboxAddress"/>.</returns>
 		/// <param name="options">The parser options to use.</param>
 		/// <param name="buffer">The input buffer.</param>
@@ -981,9 +1036,14 @@ namespace MimeKit {
 		/// Parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns>The parsed <see cref="MailboxAddress"/>.</returns>
 		/// <param name="buffer">The input buffer.</param>
 		/// <param name="startIndex">The starting index of the input buffer.</param>
@@ -1005,9 +1065,14 @@ namespace MimeKit {
 		/// Parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns>The parsed <see cref="MailboxAddress"/>.</returns>
 		/// <param name="options">The parser options to use.</param>
 		/// <param name="buffer">The input buffer.</param>
@@ -1040,9 +1105,14 @@ namespace MimeKit {
 		/// Parse the given input buffer into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns>The parsed <see cref="MailboxAddress"/>.</returns>
 		/// <param name="buffer">The input buffer.</param>
 		/// <exception cref="System.ArgumentNullException">
@@ -1060,9 +1130,14 @@ namespace MimeKit {
 		/// Parse the given text into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <returns>The parsed <see cref="MailboxAddress"/>.</returns>
 		/// <param name="options">The parser options to use.</param>
 		/// <param name="text">The text.</param>
@@ -1088,9 +1163,14 @@ namespace MimeKit {
 		/// Parse the given text into a new <see cref="MailboxAddress"/> instance.
 		/// </summary>
 		/// <remarks>
-		/// Parses a single <see cref="MailboxAddress"/>. If the address is not a mailbox address or
-		/// there is more than a single mailbox address, then parsing will fail.
+		/// <para>Parses a single <see cref="MailboxAddress"/> as it appears in a message header.
+		/// Parsing fails if the input is not a mailbox or contains more than one mailbox.</para>
+		/// <para>Successful parsing, even in strict mode, does not imply valid SMTP mailbox syntax.
+		/// Use <see cref="SmtpAddressValidator"/> to validate an ASCII SMTP address or
+		/// <see cref="SmtpUtf8AddressValidator"/> to validate an internationalized address.</para>
 		/// </remarks>
+		/// <seealso cref="SmtpAddressValidator"/>
+		/// <seealso cref="SmtpUtf8AddressValidator"/>
 		/// <example>
 		/// <code language="c#" source="Examples\InternetAddressExamples.cs" region="ParseMailbox"/>
 		/// </example>
