@@ -162,6 +162,8 @@ namespace MimeKit.Text {
 
 		internal bool UnwrapNoScript { get; set; }
 
+		internal bool StartTagOpenedHtmlElement { get; private set; }
+
 		public IReadOnlyList<HtmlOpenElementStack.ClosedElement> ClosedElements {
 			get { return stack.ClosedElements; }
 		}
@@ -753,6 +755,7 @@ namespace MimeKit.Text {
 			var entryMode = mode;
 
 			StartTagAttributesMerged = false;
+			StartTagOpenedHtmlElement = false;
 			BrokeOutOfForeignContent = false;
 			StartTagIgnored = false;
 			htmlCreated = true;
@@ -924,7 +927,9 @@ namespace MimeKit.Text {
 
 		void PushHtml (HtmlTagToken tag)
 		{
+			StartTagOpenedHtmlElement = true;
 			stack.Push (tag.Name, tag.Id, HtmlNamespace.Html, GetHtmlFlags (tag.Id, tag.Name));
+
 			if (tracker == null)
 				return;
 

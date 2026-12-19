@@ -509,9 +509,8 @@ namespace MimeKit.Text {
 							}
 						}
 					} else if (!stack.SuppressContent && !(fragment && IsDocumentStructureTag (tag.Id))) {
-						// Note: An implicitly closed element might not have a context if its start tag was self-closing (e.g. <e/>),
-						// since browsers ignore the self-closing flag on non-void HTML elements. Write its end tag anyway, since
-						// otherwise the end tags written for the foreign elements beneath it would be ignored.
+						// Write implicit end tags even without a matching context, since otherwise the end tags
+						// written for the foreign elements beneath them would be ignored.
 						ctx = new HtmlToHtmlTagContext (tag);
 						callback (ctx, htmlWriter);
 					}
@@ -681,10 +680,9 @@ namespace MimeKit.Text {
 
 									stack.Push (ctx);
 								}
-							} else if (!tag.IsEmptyElement || tokenizer.TokenizerState != HtmlTokenizerState.Data) {
-								// Note: A self-closing tag such as <style/> or <script/> still switches the tokenizer into a raw content
-								// state (browsers ignore the self-closing flag on non-void HTML elements), so treat it as an open element
-								// so that SuppressInnerContent applies to the raw content that follows.
+							} else if (!tag.IsEmptyElement || treeConstruction.StartTagOpenedHtmlElement || tokenizer.TokenizerState != HtmlTokenizerState.Data) {
+								// HTML ignores the slash on non-void elements such as <object/>. Keep the callback
+								// context so SuppressInnerContent applies even when the tokenizer stays in Data.
 								ctx = new HtmlToHtmlTagContext (tag);
 
 								if (!stack.SuppressContent)

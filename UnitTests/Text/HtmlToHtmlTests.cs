@@ -1166,15 +1166,18 @@ namespace UnitTests.Text {
 			Assert.That (result, Does.Not.Contain ("onerror"));
 		}
 
-		// Browsers ignore the self-closing flag on <style/> and <script/>, so the content that follows is raw text
-		// and must be suppressed along with the element.
+		// The self-closing flag is ignored on non-void HTML elements, but honored in foreign content.
 		[TestCase ("<style/>body { color: red; }</style><p>x</p>", "<p>x</p>")]
 		[TestCase ("<script/>alert(1)</script><p>x</p>", "<p>x</p>")]
-		public void TestSuppressSelfClosingRawTextElement (string input, string expected)
+		[TestCase ("<p><a><object/><p>", "<p><a>")]
+		[TestCase ("<object/>hidden</object>visible", "visible")]
+		[TestCase ("<svg><object/>visible</svg>", "<svg>visible</svg>")]
+		[TestCase ("<math><object/>visible</math>", "<math>visible</math>")]
+		public void TestSuppressSelfClosingElement (string input, string expected)
 		{
 			var converter = new HtmlToHtml {
 				HtmlTagCallback = (ctx, writer) => {
-					if (ctx.TagId == HtmlTagId.Style || ctx.TagId == HtmlTagId.Script) {
+					if (ctx.TagId == HtmlTagId.Style || ctx.TagId == HtmlTagId.Script || ctx.TagId == HtmlTagId.Object) {
 						ctx.DeleteTag = true;
 						ctx.DeleteEndTag = true;
 						ctx.SuppressInnerContent = true;
@@ -1185,6 +1188,7 @@ namespace UnitTests.Text {
 			};
 
 			Assert.That (converter.Convert (input), Is.EqualTo (expected));
+			Assert.That (converter.Convert (expected), Is.EqualTo (expected), "Convert again");
 		}
 
 		// A literal '<' at the end of a data token must not combine with the data that follows dropped markup to form a new tag.
