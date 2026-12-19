@@ -620,7 +620,8 @@ namespace MimeKit.Tnef {
 			valueEnd = dataEnd + ((4 - (length & 3)) & 3);
 
 			if (valueEnd > reader.ValueEnd) {
-				Log (TnefComplianceViolation.InvalidPropertyLength, dataEnd);
+				// The declared end of the value may be past EOF in a truncated stream.
+				Log (TnefComplianceViolation.InvalidPropertyLength, offset);
 				valueEnd = reader.ValueEnd;
 			}
 

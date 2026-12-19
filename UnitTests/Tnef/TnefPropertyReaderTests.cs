@@ -118,6 +118,33 @@ namespace UnitTests.Tnef {
 			Assert.That (logger.Issues.Select (issue => issue.Violation), Has.Member (TnefComplianceViolation.InvalidPropertyLength));
 		}
 
+		static void AssertTruncatedValueWithMissingPadding (TestTnefComplianceLogger logger)
+		{
+			var issue = logger.Issues.Single (issue => issue.Violation == TnefComplianceViolation.InvalidPropertyLength);
+
+			// The length field follows the TNEF and attribute headers, property count, tag and value count.
+			Assert.That (issue.StreamOffset, Is.EqualTo (6 + 9 + 4 + 4 + 4));
+			Assert.That (logger.Issues.Select (issue => issue.Violation), Has.Member (TnefComplianceViolation.TruncatedStream));
+		}
+
+		[Test]
+		public void TestTruncatedValueWithMissingPadding ()
+		{
+			var tnef = CreateTnefStream (declaredValueLength: 9, declaredAttributeLength: 25);
+			var logger = ReadMalformedValue (tnef, out _);
+
+			AssertTruncatedValueWithMissingPadding (logger);
+		}
+
+		[Test]
+		public async Task TestTruncatedValueWithMissingPaddingAsync ()
+		{
+			var tnef = CreateTnefStream (declaredValueLength: 9, declaredAttributeLength: 25);
+			var logger = await ReadMalformedValueAsync (tnef);
+
+			AssertTruncatedValueWithMissingPadding (logger);
+		}
+
 		[Test]
 		public void TestOversizedAttributeLengthDoesNotAllocate ()
 		{

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed `TnefPropertyReader` reporting an offset past the end of a truncated stream
+  when a property lacks room for padding. (issue #1309)
 * Added inline OpenPGP discovery for MIME parts and decoded streams in `MimeKit.Cryptography`.
   Inspect, verify or decrypt individual blocks without treating surrounding text as protected.
   `OpenPgpDigitalSignature` now exposes signature type, issuer key ID, expiration and critical hashed tags.
