@@ -42,6 +42,54 @@ namespace UnitTests {
 	public class ArgumentExceptionTests
 	{
 		[Test]
+		public void TestOpenPgpScanArguments ()
+		{
+			var options = new OpenPgpScanOptions ();
+			Assert.Throws<ArgumentOutOfRangeException> (() => options.Storage = (OpenPgpScanStorage) 3);
+			Assert.Throws<ArgumentOutOfRangeException> (() => options.MemoryThreshold = 0);
+			Assert.Throws<ArgumentOutOfRangeException> (() => options.MaxDecodedBytes = -1);
+			Assert.Throws<ArgumentOutOfRangeException> (() => options.MaxBlocks = 0);
+			Assert.Throws<ArgumentOutOfRangeException> (() => options.MaxOutputBytes = 0);
+			Assert.Throws<ArgumentNullException> (() => MimePartExtensions.ScanOpenPgp (null));
+			Assert.ThrowsAsync<ArgumentNullException> (() => MimePartExtensions.ScanOpenPgpAsync (null));
+			using var part = new MimePart ();
+			Assert.Throws<InvalidOperationException> (() => part.ScanOpenPgp ());
+			Assert.ThrowsAsync<InvalidOperationException> (() => part.ScanOpenPgpAsync ());
+			Assert.Throws<ArgumentNullException> (() => OpenPgpDocument.Scan (null));
+			Assert.ThrowsAsync<ArgumentNullException> (() => OpenPgpDocument.ScanAsync (null));
+			using var unreadable = new CanReadWriteSeekStream (false, true, false, false);
+			Assert.Throws<ArgumentException> (() => OpenPgpDocument.Scan (unreadable));
+			Assert.ThrowsAsync<ArgumentException> (() => OpenPgpDocument.ScanAsync (unreadable));
+			using var document = OpenPgpDocument.Scan (Stream.Null);
+			Assert.Throws<ArgumentOutOfRangeException> (() => _ = document[0]);
+			Assert.Throws<ArgumentOutOfRangeException> (() => document.OpenRead (-1, 0));
+			Assert.Throws<ArgumentOutOfRangeException> (() => document.OpenRead (1, 0));
+			Assert.Throws<ArgumentOutOfRangeException> (() => document.OpenRead (0, -1));
+			Assert.Throws<ArgumentOutOfRangeException> (() => document.OpenRead (0, long.MaxValue));
+		}
+
+		[Test]
+		public void TestOpenPgpBlockArguments ()
+		{
+			using var ctx = new Cryptography.DummyOpenPgpContext (Path.Combine (Path.GetTempPath (), Guid.NewGuid ().ToString ()));
+			using var input = new MemoryStream ("-----BEGIN PGP MESSAGE-----\n-----END PGP MESSAGE-----"u8.ToArray (), false);
+			using var doc = OpenPgpDocument.Scan (input);
+			var block = doc[0];
+			Assert.Throws<ArgumentNullException> (() => block.VerifyTo (null, Stream.Null));
+			Assert.Throws<ArgumentNullException> (() => block.VerifyTo (ctx, null));
+			Assert.Throws<ArgumentException> (() => block.VerifyTo (ctx, input));
+			Assert.Throws<ArgumentNullException> (() => block.DecryptTo (null, Stream.Null));
+			Assert.Throws<ArgumentNullException> (() => block.DecryptTo (ctx, null));
+			Assert.Throws<ArgumentException> (() => block.DecryptTo (ctx, input));
+			Assert.ThrowsAsync<ArgumentNullException> (() => block.VerifyToAsync (null, Stream.Null));
+			Assert.ThrowsAsync<ArgumentNullException> (() => block.VerifyToAsync (ctx, null));
+			Assert.ThrowsAsync<ArgumentException> (() => block.VerifyToAsync (ctx, input));
+			Assert.ThrowsAsync<ArgumentNullException> (() => block.DecryptToAsync (null, Stream.Null));
+			Assert.ThrowsAsync<ArgumentNullException> (() => block.DecryptToAsync (ctx, null));
+			Assert.ThrowsAsync<ArgumentException> (() => block.DecryptToAsync (ctx, input));
+		}
+
+		[Test]
 		public void TestTryFindUrlDefaultSpan ()
 		{
 			Assert.That (TextUtils.TryFindUrl (default, out int index, out int length, out var href), Is.False);

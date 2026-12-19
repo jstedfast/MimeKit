@@ -56,6 +56,7 @@ and the [Release Notes](https://github.com/jstedfast/MimeKit/blob/master/Release
   * [Decrypting S/MIME Messages](#decrypting-smime-messages)
   * [Encrypting Messages with PGP/MIME](#encrypting-messages-with-pgpmime)
   * [Decrypting PGP/MIME Messages](#decrypting-pgpmime-messages)
+  * [Receiving Inline OpenPGP](#receiving-inline-openpgp)
   * [Digitally Signing Messages with S/MIME or PGP/MIME](#digitally-signing-messages-with-smime-or-pgpmime)
   * [Verifying S/MIME and PGP/MIME Digital Signatures](#verifying-smime-and-pgpmime-digital-signatures)
   * [Signing Messages with DKIM](#signing-messages-with-dkim)
@@ -954,6 +955,40 @@ if (entity is MultipartEncrypted) {
     return encrypted.Decrypt ();
 }
 ```
+
+### Receiving Inline OpenPGP
+
+After selecting a `MimePart`, scan its transfer-decoded bytes before converting them to text.
+The following example extracts a clear-signed block using the application's `OpenPgpContext`.
+It returns the exact bytes used for verification, not the surrounding unsigned text.
+
+```csharp
+static byte[] ReadSignedBlock (MimePart part, int index, OpenPgpContext context)
+{
+    using var document = part.ScanOpenPgp (new OpenPgpScanOptions { MaxDecodedBytes = 16 * 1024 * 1024 });
+    var block = document[index];
+    if (block.Kind != OpenPgpBlockKind.SignedMessage || block.Status != OpenPgpBlockStatus.Complete)
+        throw new InvalidOperationException ("Expected a complete clear-signed block.");
+
+    using var payload = new MemoryStream ();
+    var signatures = block.VerifyTo (context, payload);
+    foreach (var signature in signatures) {
+        if (!signature.Verify ())
+            throw new InvalidDataException ("Invalid signature.");
+    }
+    return payload.ToArray ();
+}
+```
+
+`Verify()` can throw `DigitalSignatureVerifyException`, for example when a signer key is missing.
+Signature validity alone does not establish sender identity. Use `document.Segments` and
+`document.OpenRead (segment.Offset, segment.Length)` to handle gaps and neighboring blocks separately.
+For `Message` armor, use `InspectMessage()` to distinguish opaque signatures from encrypted messages.
+Only use `DecryptTo()` output after successful completion and verify any embedded signatures separately.
+
+Snapshots stay in memory by default. `Buffered` permits temporary files above the memory threshold;
+deletion is not secure erasure. `DetectionOnly` retains no bytes: rescan the chosen part and use the
+new document's blocks for processing.
 
 ### Digitally Signing Messages with S/MIME or PGP/MIME
 

@@ -551,6 +551,277 @@ namespace UnitTests.Cryptography {
 			}
 		}
 
+		static PgpSignatureGenerator CreateInlineSigner (PgpSecretKey key, int type, HashAlgorithmTag hash = HashAlgorithmTag.Sha256)
+		{
+			var signer = new PgpSignatureGenerator (key.PublicKey.Algorithm, hash);
+			signer.InitSign (type, key.ExtractPrivateKey ("no.secret".ToCharArray ()));
+			var hashed = new PgpSignatureSubpacketGenerator ();
+			hashed.SetSignatureExpirationTime (true, 3600);
+			signer.SetHashedSubpackets (hashed.Generate ());
+			return signer;
+		}
+
+		static byte[] CreateInlineSignature (PgpSecretKey key, byte[] bytes, int type)
+		{
+			using var buffer = new MemoryStream ();
+			using (var armor = new ArmoredOutputStream (buffer, false)) {
+				foreach (var hash in new[] { HashAlgorithmTag.Sha256, HashAlgorithmTag.Sha512 }) {
+					var signer = CreateInlineSigner (key, type, hash);
+					signer.Update (bytes);
+					signer.Generate ().Encode (armor);
+				}
+			}
+			return buffer.ToArray ();
+		}
+
+		static void AssertInlineMetadata (IDigitalSignature signature, long keyId, int type)
+		{
+			var pgp = (OpenPgpDigitalSignature) signature;
+			Assert.That (pgp.SignatureType, Is.EqualTo (type));
+			Assert.That (pgp.IssuerKeyId, Is.EqualTo (keyId));
+			Assert.That (pgp.SignatureExpirationTime, Is.EqualTo (3600));
+			Assert.That (pgp.CriticalHashedSubpacketTags, Does.Contain (SignatureSubpacketTag.ExpireTime));
+		}
+
+		const string InlineHeader = "outside\n-----BEGIN PGP SIGNED MESSAGE-----\r\nHash: SHA256, SHA512\n\r\n";
+		const string InlineText = "- -dash \t\ncafé\t \r\n\nlast \t\n\n";
+		static readonly byte[] CanonicalText = Encoding.UTF8.GetBytes ("-dash\r\ncafé\r\n\r\nlast\r\n");
+		static readonly string[] InlineBodies = { InlineText, InlineText.Replace ("café", "cafe"), InlineText + "\n" };
+
+		static void AssertInlineCleartext (DigitalSignatureCollection signatures, long keyId, bool valid)
+		{
+			Assert.That (signatures.Select (s => s.DigestAlgorithm), Is.EqualTo (new[] { DigestAlgorithm.Sha256, DigestAlgorithm.Sha512 }));
+			foreach (var signature in signatures) {
+				AssertInlineMetadata (signature, keyId, PgpSignature.CanonicalTextDocument);
+				Assert.That (signature.Verify (), Is.EqualTo (valid));
+			}
+		}
+
+		[Test]
+		public void TestInlineCleartext ()
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			using var empty = new DummyOpenPgpContext (Path.Combine (GnuPGDir, "empty")) { AutoKeyRetrieve = false };
+			var key = ctx.GetSigningKey (new MailboxAddress ("", "mimekit@example.com"));
+			var armor = CreateInlineSignature (key, CanonicalText, PgpSignature.CanonicalTextDocument);
+			var detached = ctx.Verify (new MemoryStream (CanonicalText), new MemoryStream (armor));
+			AssertInlineMetadata (detached[0], key.KeyId, PgpSignature.CanonicalTextDocument);
+			Assert.That (detached[0].Verify (), Is.True);
+
+			foreach (var body in InlineBodies) {
+				var bytes = Encoding.UTF8.GetBytes (InlineHeader + body + Encoding.ASCII.GetString (armor) + "outside");
+				using var doc = OpenPgpDocument.Scan (new MemoryStream (bytes));
+				Assert.That (doc.Segments.Count, Is.EqualTo (3));
+				using var output = new MemoryStream ();
+				var signatures = doc[0].VerifyTo (ctx, output);
+				AssertInlineCleartext (signatures, key.KeyId, body == InlineText);
+				if (body != InlineText)
+					continue;
+				Assert.That (output.ToArray (), Is.EqualTo (CanonicalText));
+				output.SetLength (0);
+				signatures = doc[0].VerifyTo (empty, output);
+				Assert.That (output.ToArray (), Is.EqualTo (CanonicalText));
+				Assert.That (signatures.Count, Is.EqualTo (2));
+				AssertInlineMetadata (signatures[0], key.KeyId, PgpSignature.CanonicalTextDocument);
+				Assert.Throws<DigitalSignatureVerifyException> (() => signatures[0].Verify ());
+				var options = new OpenPgpScanOptions { MaxOutputBytes = CanonicalText.Length - 1 };
+				using var limited = OpenPgpDocument.Scan (new MemoryStream (bytes), options);
+				options.MaxOutputBytes = int.MaxValue;
+				Assert.Throws<InvalidDataException> (() => limited[0].VerifyTo (ctx, Stream.Null));
+			}
+
+			var binary = CreateInlineSignature (key, CanonicalText, PgpSignature.BinaryDocument);
+			using var bad = OpenPgpDocument.Scan (new MemoryStream (Encoding.UTF8.GetBytes (InlineHeader + InlineText + Encoding.ASCII.GetString (binary))));
+			Assert.Throws<FormatException> (() => bad[0].VerifyTo (ctx, Stream.Null));
+		}
+
+		[Test]
+		public async Task TestInlineCleartextAsync ()
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			using var empty = new DummyOpenPgpContext (Path.Combine (GnuPGDir, "empty")) { AutoKeyRetrieve = false };
+			var key = ctx.GetSigningKey (new MailboxAddress ("", "mimekit@example.com"));
+			var armor = CreateInlineSignature (key, CanonicalText, PgpSignature.CanonicalTextDocument);
+			var detached = await ctx.VerifyAsync (new MemoryStream (CanonicalText), new MemoryStream (armor));
+			AssertInlineMetadata (detached[0], key.KeyId, PgpSignature.CanonicalTextDocument);
+			Assert.That (detached[0].Verify (), Is.True);
+
+			foreach (var body in InlineBodies) {
+				var bytes = Encoding.UTF8.GetBytes (InlineHeader + body + Encoding.ASCII.GetString (armor) + "outside");
+				using var doc = await OpenPgpDocument.ScanAsync (new MemoryStream (bytes));
+				Assert.That (doc.Segments.Count, Is.EqualTo (3));
+				using var output = new MemoryStream ();
+				var signatures = await doc[0].VerifyToAsync (ctx, output);
+				AssertInlineCleartext (signatures, key.KeyId, body == InlineText);
+				if (body != InlineText)
+					continue;
+				Assert.That (output.ToArray (), Is.EqualTo (CanonicalText));
+				output.SetLength (0);
+				signatures = await doc[0].VerifyToAsync (empty, output);
+				Assert.That (output.ToArray (), Is.EqualTo (CanonicalText));
+				Assert.That (signatures.Count, Is.EqualTo (2));
+				AssertInlineMetadata (signatures[0], key.KeyId, PgpSignature.CanonicalTextDocument);
+				Assert.Throws<DigitalSignatureVerifyException> (() => signatures[0].Verify ());
+				var options = new OpenPgpScanOptions { MaxOutputBytes = CanonicalText.Length - 1 };
+				using var limited = await OpenPgpDocument.ScanAsync (new MemoryStream (bytes), options);
+				options.MaxOutputBytes = int.MaxValue;
+				Assert.ThrowsAsync<InvalidDataException> (() => limited[0].VerifyToAsync (ctx, Stream.Null));
+			}
+
+			var binary = CreateInlineSignature (key, CanonicalText, PgpSignature.BinaryDocument);
+			using var bad = await OpenPgpDocument.ScanAsync (new MemoryStream (Encoding.UTF8.GetBytes (InlineHeader + InlineText + Encoding.ASCII.GetString (binary))));
+			Assert.ThrowsAsync<FormatException> (() => bad[0].VerifyToAsync (ctx, Stream.Null));
+		}
+
+		static byte[] CreateOpaqueMessage (PgpSecretKey key, byte[] bytes)
+		{
+			using var buffer = new MemoryStream ();
+			using (var armor = new ArmoredOutputStream (buffer, false)) {
+				var compressor = new PgpCompressedDataGenerator (CompressionAlgorithmTag.Zip);
+				using var compressed = compressor.Open (armor);
+				var signer = CreateInlineSigner (key, PgpSignature.BinaryDocument);
+				signer.GenerateOnePassVersion (false).Encode (compressed);
+				var literal = new PgpLiteralDataGenerator ();
+				using (var data = literal.Open (compressed, PgpLiteralData.Binary, "", bytes.Length, DateTime.UtcNow))
+					data.Write (bytes);
+				signer.Update (bytes);
+				signer.Generate ().Encode (compressed);
+			}
+			return buffer.ToArray ();
+		}
+
+		[Test]
+		public void TestInlineMessages ()
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			var self = new MailboxAddress ("", "mimekit@example.com");
+			var key = ctx.GetSigningKey (self);
+			var bytes = Encoding.UTF8.GetBytes ("literal\0payload\nnot MIME\r\n");
+			using var plain = CreateNonSignaturePgpData (true);
+			using var other = OpenPgpDocument.Scan (plain);
+			Assert.That (other[0].InspectMessage ().Kind, Is.EqualTo (OpenPgpMessageKind.Other));
+			Assert.Throws<InvalidOperationException> (() => other[0].VerifyTo (ctx, Stream.Null));
+			Assert.Throws<InvalidOperationException> (() => other[0].DecryptTo (ctx, Stream.Null));
+
+			var opaque = CreateOpaqueMessage (key, bytes);
+			using var signed = OpenPgpDocument.Scan (new MemoryStream (opaque));
+			var info = signed[0].InspectMessage ();
+			Assert.That (info.Kind, Is.EqualTo (OpenPgpMessageKind.Signed));
+			Assert.That (info.RecipientKeyIds, Is.Empty);
+			using var output = new MemoryStream ();
+			var signatures = signed[0].VerifyTo (ctx, output);
+			Assert.That (output.ToArray (), Is.EqualTo (bytes));
+			Assert.That (signatures.Single ().Verify (), Is.True);
+			AssertInlineMetadata (signatures[0], key.KeyId, PgpSignature.BinaryDocument);
+			using var empty = new DummyOpenPgpContext (Path.Combine (GnuPGDir, "empty")) { AutoKeyRetrieve = false };
+			output.SetLength (0);
+			signatures = signed[0].VerifyTo (empty, output);
+			Assert.That (output.ToArray (), Is.EqualTo (bytes));
+			AssertInlineMetadata (signatures.Single (), key.KeyId, PgpSignature.BinaryDocument);
+			Assert.Throws<DigitalSignatureVerifyException> (() => signatures[0].Verify ());
+			using var limited = OpenPgpDocument.Scan (new MemoryStream (opaque), new OpenPgpScanOptions { MaxOutputBytes = bytes.Length - 1 });
+			Assert.Throws<InvalidDataException> (() => limited[0].VerifyTo (ctx, Stream.Null));
+
+			var recipients = ctx.GetPublicKeys (new[] { self });
+			using var part = ctx.SignAndEncrypt (key, DigestAlgorithm.Sha256, recipients, new MemoryStream (bytes));
+			using var encrypted = part.ScanOpenPgp ();
+			info = encrypted[0].InspectMessage ();
+			Assert.That (info.Kind, Is.EqualTo (OpenPgpMessageKind.Encrypted));
+			Assert.That (info.RecipientKeyIds, Is.EqualTo (new[] { recipients[0].KeyId }));
+			output.SetLength (0);
+			signatures = encrypted[0].DecryptTo (ctx, output);
+			Assert.That (output.ToArray (), Is.EqualTo (bytes));
+			Assert.That (signatures.Single ().Verify (), Is.True);
+			Assert.That (((OpenPgpDigitalSignature) signatures[0]).SignatureExpirationTime, Is.Null);
+			Assert.That (((OpenPgpDigitalSignature) signatures[0]).IssuerKeyId, Is.EqualTo (key.KeyId));
+		}
+
+		[Test]
+		public async Task TestInlineMessagesAsync ()
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			var self = new MailboxAddress ("", "mimekit@example.com");
+			var key = ctx.GetSigningKey (self);
+			var bytes = Encoding.UTF8.GetBytes ("literal\0payload\nnot MIME\r\n");
+			using var plain = CreateNonSignaturePgpData (true);
+			using var other = await OpenPgpDocument.ScanAsync (plain);
+			Assert.That ((await other[0].InspectMessageAsync ()).Kind, Is.EqualTo (OpenPgpMessageKind.Other));
+			Assert.ThrowsAsync<InvalidOperationException> (() => other[0].VerifyToAsync (ctx, Stream.Null));
+			Assert.ThrowsAsync<InvalidOperationException> (() => other[0].DecryptToAsync (ctx, Stream.Null));
+
+			var opaque = CreateOpaqueMessage (key, bytes);
+			using var signed = await OpenPgpDocument.ScanAsync (new MemoryStream (opaque));
+			var info = await signed[0].InspectMessageAsync ();
+			Assert.That (info.Kind, Is.EqualTo (OpenPgpMessageKind.Signed));
+			Assert.That (info.RecipientKeyIds, Is.Empty);
+			using var output = new MemoryStream ();
+			var signatures = await signed[0].VerifyToAsync (ctx, output);
+			Assert.That (output.ToArray (), Is.EqualTo (bytes));
+			Assert.That (signatures.Single ().Verify (), Is.True);
+			AssertInlineMetadata (signatures[0], key.KeyId, PgpSignature.BinaryDocument);
+			using var empty = new DummyOpenPgpContext (Path.Combine (GnuPGDir, "empty")) { AutoKeyRetrieve = false };
+			output.SetLength (0);
+			signatures = await signed[0].VerifyToAsync (empty, output);
+			Assert.That (output.ToArray (), Is.EqualTo (bytes));
+			AssertInlineMetadata (signatures.Single (), key.KeyId, PgpSignature.BinaryDocument);
+			Assert.Throws<DigitalSignatureVerifyException> (() => signatures[0].Verify ());
+			using var limited = await OpenPgpDocument.ScanAsync (new MemoryStream (opaque), new OpenPgpScanOptions { MaxOutputBytes = bytes.Length - 1 });
+			Assert.ThrowsAsync<InvalidDataException> (() => limited[0].VerifyToAsync (ctx, Stream.Null));
+
+			var recipients = ctx.GetPublicKeys (new[] { self });
+			using var part = await ctx.SignAndEncryptAsync (key, DigestAlgorithm.Sha256, recipients, new MemoryStream (bytes));
+			using var encrypted = await part.ScanOpenPgpAsync ();
+			info = await encrypted[0].InspectMessageAsync ();
+			Assert.That (info.Kind, Is.EqualTo (OpenPgpMessageKind.Encrypted));
+			Assert.That (info.RecipientKeyIds, Is.EqualTo (new[] { recipients[0].KeyId }));
+			output.SetLength (0);
+			signatures = await encrypted[0].DecryptToAsync (ctx, output);
+			Assert.That (output.ToArray (), Is.EqualTo (bytes));
+			Assert.That (signatures.Single ().Verify (), Is.True);
+			Assert.That (((OpenPgpDigitalSignature) signatures[0]).SignatureExpirationTime, Is.Null);
+			Assert.That (((OpenPgpDigitalSignature) signatures[0]).IssuerKeyId, Is.EqualTo (key.KeyId));
+		}
+
+		[Test]
+		public void TestInlineDecryption ([Values] bool compressed)
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			using var empty = new DummyOpenPgpContext (Path.Combine (GnuPGDir, "empty")) { AutoKeyRetrieve = false };
+			var input = CreateEncryptedMessage (ctx, true, compressed, 0);
+			using var doc = OpenPgpDocument.Scan (new MemoryStream (input));
+			using var output = new MemoryStream ();
+			var signatures = doc[0].DecryptTo (ctx, output);
+			Assert.That (signatures, Is.Null);
+			Assert.That (Encoding.ASCII.GetString (output.ToArray ()), Is.EqualTo ("Content-Type: text/plain\r\n\r\n" + new string ('A', 1024)));
+			Assert.Throws<PrivateKeyNotFoundException> (() => doc[0].DecryptTo (empty, Stream.Null));
+			using var limited = OpenPgpDocument.Scan (new MemoryStream (input), new OpenPgpScanOptions { MaxOutputBytes = 32 });
+			Assert.Throws<InvalidDataException> (() => limited[0].DecryptTo (ctx, Stream.Null));
+			foreach (var damaged in new[] { CreateEncryptedMessage (ctx, true, compressed, 1), CreateEncryptedMessage (ctx, false, compressed, 0) }) {
+				using var bad = OpenPgpDocument.Scan (new MemoryStream (damaged));
+				Assert.Throws<PgpException> (() => bad[0].DecryptTo (ctx, Stream.Null));
+			}
+		}
+
+		[Test]
+		public async Task TestInlineDecryptionAsync ([Values] bool compressed)
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			using var empty = new DummyOpenPgpContext (Path.Combine (GnuPGDir, "empty")) { AutoKeyRetrieve = false };
+			var input = CreateEncryptedMessage (ctx, true, compressed, 0);
+			using var doc = await OpenPgpDocument.ScanAsync (new MemoryStream (input));
+			using var output = new MemoryStream ();
+			var signatures = await doc[0].DecryptToAsync (ctx, output);
+			Assert.That (signatures, Is.Null);
+			Assert.That (Encoding.ASCII.GetString (output.ToArray ()), Is.EqualTo ("Content-Type: text/plain\r\n\r\n" + new string ('A', 1024)));
+			Assert.ThrowsAsync<PrivateKeyNotFoundException> (() => doc[0].DecryptToAsync (empty, Stream.Null));
+			using var limited = await OpenPgpDocument.ScanAsync (new MemoryStream (input), new OpenPgpScanOptions { MaxOutputBytes = 32 });
+			Assert.ThrowsAsync<InvalidDataException> (() => limited[0].DecryptToAsync (ctx, Stream.Null));
+			foreach (var damaged in new[] { CreateEncryptedMessage (ctx, true, compressed, 1), CreateEncryptedMessage (ctx, false, compressed, 0) }) {
+				using var bad = await OpenPgpDocument.ScanAsync (new MemoryStream (damaged));
+				Assert.ThrowsAsync<PgpException> (() => bad[0].DecryptToAsync (ctx, Stream.Null));
+			}
+		}
+
 		static MemoryStream CreateNonSignaturePgpData (bool compress)
 		{
 			var output = new MemoryStream ();

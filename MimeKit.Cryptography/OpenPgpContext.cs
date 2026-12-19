@@ -1275,31 +1275,41 @@ namespace MimeKit.Cryptography {
 			return false;
 		}
 
-		async Task<DigitalSignatureCollection> GetDigitalSignaturesAsync (PgpSignatureList signatureList, Stream content, bool doAsync, CancellationToken cancellationToken)
+		static OpenPgpDigitalSignature CreateDigitalSignature (PgpPublicKeyRing? keyring, PgpSignature packet)
+		{
+			TryGetPublicKey (keyring, packet.KeyId, out var key);
+
+			var signature = new OpenPgpDigitalSignature (keyring, key, packet) {
+				PublicKeyAlgorithm = GetPublicKeyAlgorithm (packet.KeyAlgorithm),
+				DigestAlgorithm = GetDigestAlgorithm (packet.HashAlgorithm),
+				CreationDate = packet.CreationTime,
+			};
+
+			if (key != null)
+				packet.InitVerify (key);
+
+			return signature;
+		}
+
+		static void UpdateSignatures (List<IDigitalSignature> signatures, byte[] buffer, int count)
+		{
+			for (int i = 0; i < signatures.Count; i++) {
+				if (signatures[i].SignerCertificate != null) {
+					var pgp = (OpenPgpDigitalSignature) signatures[i];
+					pgp.Signature!.Update (buffer, 0, count);
+				}
+			}
+		}
+
+		internal DigitalSignatureCollection GetDigitalSignatures (PgpSignatureList signatureList, Stream content, CancellationToken cancellationToken)
 		{
 			var signatures = new List<IDigitalSignature> ();
 
 			for (int i = 0; i < signatureList.Count; i++) {
-				long keyId = signatureList[i].KeyId;
-				PgpPublicKeyRing? keyring;
+				cancellationToken.ThrowIfCancellationRequested ();
 
-				if (doAsync)
-					keyring = await GetPublicKeyRingAsync (keyId, cancellationToken).ConfigureAwait (false);
-				else
-					keyring = GetPublicKeyRing (keyId, cancellationToken);
-
-				TryGetPublicKey (keyring, keyId, out var key);
-
-				var signature = new OpenPgpDigitalSignature (keyring, key, signatureList[i]) {
-					PublicKeyAlgorithm = GetPublicKeyAlgorithm (signatureList[i].KeyAlgorithm),
-					DigestAlgorithm = GetDigestAlgorithm (signatureList[i].HashAlgorithm),
-					CreationDate = signatureList[i].CreationTime,
-				};
-
-				if (key != null)
-					signatureList[i].InitVerify (key);
-
-				signatures.Add (signature);
+				var keyring = GetPublicKeyRing (signatureList[i].KeyId, cancellationToken);
+				signatures.Add (CreateDigitalSignature (keyring, signatureList[i]));
 			}
 
 			var buf = ArrayPool<byte>.Shared.Rent (BufferLength);
@@ -1307,21 +1317,45 @@ namespace MimeKit.Cryptography {
 
 			try {
 				while ((nread = content.Read (buf, 0, BufferLength)) > 0) {
-					for (int i = 0; i < signatures.Count; i++) {
-						if (signatures[i].SignerCertificate != null) {
-							var pgp = (OpenPgpDigitalSignature) signatures[i];
-							pgp.Signature!.Update (buf, 0, nread);
-						}
-					}
+					cancellationToken.ThrowIfCancellationRequested ();
+
+					UpdateSignatures (signatures, buf, nread);
 				}
 			} finally {
-				ArrayPool<byte>.Shared.Return (buf);
+				ArrayPool<byte>.Shared.Return (buf, true);
 			}
 
 			return new DigitalSignatureCollection (signatures);
 		}
 
-		Task<DigitalSignatureCollection> VerifyAsync (Stream content, Stream signatureData, bool doAsync, CancellationToken cancellationToken)
+		internal async Task<DigitalSignatureCollection> GetDigitalSignaturesAsync (PgpSignatureList signatureList, Stream content, CancellationToken cancellationToken)
+		{
+			var signatures = new List<IDigitalSignature> ();
+
+			for (int i = 0; i < signatureList.Count; i++) {
+				cancellationToken.ThrowIfCancellationRequested ();
+
+				var keyring = await GetPublicKeyRingAsync (signatureList[i].KeyId, cancellationToken).ConfigureAwait (false);
+				signatures.Add (CreateDigitalSignature (keyring, signatureList[i]));
+			}
+
+			var buf = ArrayPool<byte>.Shared.Rent (BufferLength);
+			int nread;
+
+			try {
+				while ((nread = await content.ReadAsync (buf, 0, BufferLength, cancellationToken).ConfigureAwait (false)) > 0) {
+					cancellationToken.ThrowIfCancellationRequested ();
+
+					UpdateSignatures (signatures, buf, nread);
+				}
+			} finally {
+				ArrayPool<byte>.Shared.Return (buf, true);
+			}
+
+			return new DigitalSignatureCollection (signatures);
+		}
+
+		static ArmoredInputStream OpenSignatureInput (Stream content, Stream signatureData)
 		{
 			if (content == null)
 				throw new ArgumentNullException (nameof (content));
@@ -1329,20 +1363,20 @@ namespace MimeKit.Cryptography {
 			if (signatureData == null)
 				throw new ArgumentNullException (nameof (signatureData));
 
-			using (var armored = new ArmoredInputStream (signatureData)) {
-				var factory = new PgpObjectFactory (armored);
-				var data = factory.NextPgpObject ();
+			return new ArmoredInputStream (signatureData);
+		}
 
-				if (data is PgpCompressedData compressed) {
-					factory = new PgpObjectFactory (compressed.GetDataStream ());
-					data = factory.NextPgpObject ();
-				}
+		static PgpSignatureList ReadSignatureList (ArmoredInputStream armored)
+		{
+			var factory = new PgpObjectFactory (armored);
+			var data = factory.NextPgpObject ();
 
-				if (data is not PgpSignatureList signatureList)
-					throw new FormatException ("Invalid PGP format.");
-
-				return GetDigitalSignaturesAsync (signatureList, content, doAsync, cancellationToken);
+			if (data is PgpCompressedData compressed) {
+				factory = new PgpObjectFactory (compressed.GetDataStream ());
+				data = factory.NextPgpObject ();
 			}
+
+			return data as PgpSignatureList ?? throw new FormatException ("Invalid PGP format.");
 		}
 
 		/// <summary>
@@ -1371,7 +1405,8 @@ namespace MimeKit.Cryptography {
 		/// </exception>
 		public override DigitalSignatureCollection Verify (Stream content, Stream signatureData, CancellationToken cancellationToken = default)
 		{
-			return VerifyAsync (content, signatureData, false, cancellationToken).GetAwaiter ().GetResult ();
+			using var armored = OpenSignatureInput (content, signatureData);
+			return GetDigitalSignatures (ReadSignatureList (armored), content, cancellationToken);
 		}
 
 		/// <summary>
@@ -1400,7 +1435,8 @@ namespace MimeKit.Cryptography {
 		/// </exception>
 		public override Task<DigitalSignatureCollection> VerifyAsync (Stream content, Stream signatureData, CancellationToken cancellationToken = default)
 		{
-			return VerifyAsync (content, signatureData, true, cancellationToken);
+			using var armored = OpenSignatureInput (content, signatureData);
+			return GetDigitalSignaturesAsync (ReadSignatureList (armored), content, cancellationToken);
 		}
 
 		static async Task<Stream> CompressAsync (Stream content, byte[] buf, int bufferLength, bool doAsync, CancellationToken cancellationToken)
@@ -2426,7 +2462,90 @@ namespace MimeKit.Cryptography {
 			return SignAndEncryptAsync (signer, digestAlgo, defaultAlgorithm, recipients, content, cancellationToken);
 		}
 
-		async Task<DigitalSignatureCollection?> DecryptToAsync (Stream encryptedData, Stream decryptedData, bool doAsync, CancellationToken cancellationToken)
+		internal readonly struct DecryptedPacket
+		{
+			public readonly PgpPublicKeyEncryptedData Encrypted;
+			public readonly Stream Plaintext;
+
+			/// <summary>
+			/// Initialize a new instance of the <see cref="DecryptedPacket"/> structure.
+			/// </summary>
+			/// <remarks>
+			/// Retains the encrypted packet so its integrity can be checked after reading the plaintext.
+			/// </remarks>
+			/// <param name="encrypted">The encrypted packet.</param>
+			/// <param name="plaintext">The decrypted packet stream.</param>
+			public DecryptedPacket (PgpPublicKeyEncryptedData encrypted, Stream plaintext)
+			{
+				Encrypted = encrypted;
+				Plaintext = plaintext;
+			}
+		}
+
+		DecryptedPacket OpenEncryptedData (PgpPublicKeyEncryptedData? encrypted, PgpSecretKey? secret, PrivateKeyNotFoundException? pkex)
+		{
+			if (secret == null) {
+				if (encrypted == null || pkex == null)
+					throw new PgpException ("No encrypted packets found.");
+
+				throw pkex;
+			}
+
+			if (!encrypted!.IsIntegrityProtected () && !AllowUnauthenticatedDecryption)
+				throw new PgpException ("The encrypted data is not integrity protected.");
+
+			return new DecryptedPacket (encrypted, encrypted.GetDataStream (GetPrivateKey (secret)));
+		}
+
+		internal DecryptedPacket OpenEncryptedData (PgpEncryptedDataList list, CancellationToken cancellationToken)
+		{
+			PgpPublicKeyEncryptedData? encrypted = null;
+			PrivateKeyNotFoundException? pkex = null;
+			PgpSecretKey? secret = null;
+
+			foreach (PgpEncryptedData data in list.GetEncryptedDataObjects ()) {
+				if ((encrypted = data as PgpPublicKeyEncryptedData) == null)
+					continue;
+
+				try {
+					secret = GetSecretKey (encrypted.KeyId, cancellationToken);
+					break;
+				} catch (PrivateKeyNotFoundException ex) {
+					pkex = ex;
+				}
+			}
+
+			return OpenEncryptedData (encrypted, secret, pkex);
+		}
+
+		internal async Task<DecryptedPacket> OpenEncryptedDataAsync (PgpEncryptedDataList list, CancellationToken cancellationToken)
+		{
+			PgpPublicKeyEncryptedData? encrypted = null;
+			PrivateKeyNotFoundException? pkex = null;
+			PgpSecretKey? secret = null;
+
+			foreach (PgpEncryptedData data in list.GetEncryptedDataObjects ()) {
+				if ((encrypted = data as PgpPublicKeyEncryptedData) == null)
+					continue;
+
+				try {
+					secret = await GetSecretKeyAsync (encrypted.KeyId, cancellationToken).ConfigureAwait (false);
+					break;
+				} catch (PrivateKeyNotFoundException ex) {
+					pkex = ex;
+				}
+			}
+
+			return OpenEncryptedData (encrypted, secret, pkex);
+		}
+
+		internal static void CheckIntegrity (PgpPublicKeyEncryptedData encrypted)
+		{
+			if (encrypted.IsIntegrityProtected () && !encrypted.Verify ())
+				throw new PgpException ("The encrypted data failed its integrity check.");
+		}
+
+		static ArmoredInputStream OpenArmoredInput (Stream encryptedData, Stream decryptedData)
 		{
 			if (encryptedData == null)
 				throw new ArgumentNullException (nameof (encryptedData));
@@ -2434,161 +2553,87 @@ namespace MimeKit.Cryptography {
 			if (decryptedData == null)
 				throw new ArgumentNullException (nameof (decryptedData));
 
-			using (var armored = new ArmoredInputStream (encryptedData)) {
-				var factory = new PgpObjectFactory (armored);
-				var obj = factory.NextPgpObject ();
+			return new ArmoredInputStream (encryptedData);
+		}
 
-				if (obj is not PgpEncryptedDataList list) {
-					// probably a PgpMarker...
-					obj = factory.NextPgpObject ();
+		static PgpEncryptedDataList ReadEncryptedDataList (ArmoredInputStream armored)
+		{
+			var factory = new PgpObjectFactory (armored);
 
-					list = obj as PgpEncryptedDataList ??
-						throw new PgpException ("Unexpected OpenPGP packet.");
-				}
+			if (factory.NextPgpObject () is PgpEncryptedDataList list)
+				return list;
 
-				PgpPublicKeyEncryptedData? encrypted = null;
-				PrivateKeyNotFoundException? pkex = null;
-				PgpSecretKey? secret = null;
+			// The first packet may have been a PgpMarker.
+			return factory.NextPgpObject () as PgpEncryptedDataList ??
+				throw new PgpException ("Unexpected OpenPGP packet.");
+		}
 
-				foreach (PgpEncryptedData data in list.GetEncryptedDataObjects ()) {
-					if ((encrypted = data as PgpPublicKeyEncryptedData) == null)
-						continue;
+		static OpenPgpDigitalSignature? CreateOnePassSignature (PgpPublicKeyRing? keyring, PgpOnePassSignature onepass)
+		{
+			if (!TryGetPublicKey (keyring, onepass.KeyId, out var key))
+				return null;
 
-					try {
-						if (doAsync)
-							secret = await GetSecretKeyAsync (encrypted.KeyId, cancellationToken).ConfigureAwait (false);
-						else
-							secret = GetSecretKey (encrypted.KeyId, cancellationToken);
-						break;
-					} catch (PrivateKeyNotFoundException ex) {
-						pkex = ex;
-					}
-				}
+			onepass.InitVerify (key);
 
-				if (secret == null) {
-					if (encrypted == null || pkex == null)
-						throw new PgpException ("No encrypted packets found.");
+			return new OpenPgpDigitalSignature (keyring, key, onepass) {
+				PublicKeyAlgorithm = GetPublicKeyAlgorithm (onepass.KeyAlgorithm),
+				DigestAlgorithm = GetDigestAlgorithm (onepass.HashAlgorithm),
+			};
+		}
 
-					throw pkex;
-				}
+		List<IDigitalSignature>? GetOnePassSignatures (PgpOnePassSignatureList onepasses, CancellationToken cancellationToken)
+		{
+			var signatures = new List<IDigitalSignature> ();
 
-				// encrypted is not null when secret is not null.
-				if (!encrypted!.IsIntegrityProtected () && !AllowUnauthenticatedDecryption)
-					throw new PgpException ("The encrypted data is not integrity protected.");
+			for (int i = 0; i < onepasses.Count; i++) {
+				var keyring = GetPublicKeyRing (onepasses[i].KeyId, cancellationToken);
+				var signature = CreateOnePassSignature (keyring, onepasses[i]);
 
-				factory = new PgpObjectFactory (encrypted.GetDataStream (GetPrivateKey (secret)));
-				List<IDigitalSignature>? onepassList = null;
-				DigitalSignatureCollection? signatures;
-				PgpSignatureList? signatureList = null;
-				PgpCompressedData? compressed = null;
-				var position = decryptedData.Position;
-				long nwritten = 0;
+				if (signature == null)
+					return null;
 
-				obj = factory.NextPgpObject ();
-				while (obj != null) {
-					cancellationToken.ThrowIfCancellationRequested ();
-
-					if (obj is PgpCompressedData) {
-						if (compressed != null)
-							throw new PgpException ("Recursive compression packets are not supported.");
-
-						compressed = (PgpCompressedData) obj;
-						factory = new PgpObjectFactory (compressed.GetDataStream ());
-					} else if (obj is PgpOnePassSignatureList) {
-						if (nwritten == 0) {
-							var onepasses = (PgpOnePassSignatureList) obj;
-
-							onepassList = new List<IDigitalSignature> ();
-
-							for (int i = 0; i < onepasses.Count; i++) {
-								var onepass = onepasses[i];
-								PgpPublicKeyRing? keyring;
-
-								if (doAsync)
-									keyring = await GetPublicKeyRingAsync (onepass.KeyId, cancellationToken).ConfigureAwait (false);
-								else
-									keyring = GetPublicKeyRing (onepass.KeyId, cancellationToken);
-
-								if (!TryGetPublicKey (keyring, onepass.KeyId, out var key)) {
-									// too messy, pretend we never found a one-pass signature list
-									onepassList = null;
-									break;
-								}
-
-								onepass.InitVerify (key);
-
-								var signature = new OpenPgpDigitalSignature (keyring, key, onepass) {
-									PublicKeyAlgorithm = GetPublicKeyAlgorithm (onepass.KeyAlgorithm),
-									DigestAlgorithm = GetDigestAlgorithm (onepass.HashAlgorithm),
-								};
-
-								onepassList.Add (signature);
-							}
-						}
-					} else if (obj is PgpSignatureList) {
-						signatureList = (PgpSignatureList) obj;
-					} else if (obj is PgpLiteralData literal) {
-						using (var stream = literal.GetDataStream ()) {
-							var buf = ArrayPool<byte>.Shared.Rent (BufferLength);
-							int nread;
-
-							try {
-								while ((nread = stream.Read (buf, 0, BufferLength)) > 0) {
-									cancellationToken.ThrowIfCancellationRequested ();
-
-									if (onepassList != null) {
-										// update our one-pass signatures...
-										for (int index = 0; index < nread; index++) {
-											byte c = buf[index];
-
-											for (int i = 0; i < onepassList.Count; i++) {
-												var pgp = (OpenPgpDigitalSignature) onepassList[i];
-												pgp.OnePassSignature!.Update (c);
-											}
-										}
-									}
-
-									if (doAsync)
-										await decryptedData.WriteAsync (buf, 0, nread, cancellationToken).ConfigureAwait (false);
-									else
-										decryptedData.Write (buf, 0, nread);
-
-									nwritten += nread;
-								}
-							} finally {
-								ArrayPool<byte>.Shared.Return (buf);
-							}
-						}
-					}
-
-					obj = factory.NextPgpObject ();
-				}
-
-				cancellationToken.ThrowIfCancellationRequested ();
-
-				if (encrypted.IsIntegrityProtected () && !encrypted.Verify ())
-					throw new PgpException ("The encrypted data failed its integrity check.");
-
-				if (signatureList != null) {
-					if (onepassList != null && signatureList.Count == onepassList.Count) {
-						for (int i = 0; i < onepassList.Count; i++) {
-							var pgp = (OpenPgpDigitalSignature) onepassList[i];
-							pgp.CreationDate = signatureList[i].CreationTime;
-							pgp.Signature = signatureList[i];
-						}
-
-						signatures = new DigitalSignatureCollection (onepassList);
-					} else {
-						decryptedData.Position = position;
-						signatures = await GetDigitalSignaturesAsync (signatureList, decryptedData, doAsync, cancellationToken).ConfigureAwait (false);
-						decryptedData.Position = decryptedData.Length;
-					}
-				} else {
-					signatures = null;
-				}
-
-				return signatures;
+				signatures.Add (signature);
 			}
+
+			return signatures;
+		}
+
+		async Task<List<IDigitalSignature>?> GetOnePassSignaturesAsync (PgpOnePassSignatureList onepasses, CancellationToken cancellationToken)
+		{
+			var signatures = new List<IDigitalSignature> ();
+
+			for (int i = 0; i < onepasses.Count; i++) {
+				var keyring = await GetPublicKeyRingAsync (onepasses[i].KeyId, cancellationToken).ConfigureAwait (false);
+				var signature = CreateOnePassSignature (keyring, onepasses[i]);
+
+				if (signature == null)
+					return null;
+
+				signatures.Add (signature);
+			}
+
+			return signatures;
+		}
+
+		static void UpdateOnePassSignatures (List<IDigitalSignature> signatures, byte[] buffer, int count)
+		{
+			for (int index = 0; index < count; index++) {
+				for (int i = 0; i < signatures.Count; i++) {
+					var pgp = (OpenPgpDigitalSignature) signatures[i];
+					pgp.OnePassSignature!.Update (buffer[index]);
+				}
+			}
+		}
+
+		static DigitalSignatureCollection CompleteOnePassSignatures (List<IDigitalSignature> signatures, PgpSignatureList packets)
+		{
+			for (int i = 0; i < signatures.Count; i++) {
+				var pgp = (OpenPgpDigitalSignature) signatures[i];
+				pgp.CreationDate = packets[i].CreationTime;
+				pgp.Signature = packets[i];
+			}
+
+			return new DigitalSignatureCollection (signatures);
 		}
 
 		/// <summary>
@@ -2628,7 +2673,65 @@ namespace MimeKit.Cryptography {
 		/// </exception>
 		public DigitalSignatureCollection? DecryptTo (Stream encryptedData, Stream decryptedData, CancellationToken cancellationToken = default)
 		{
-			return DecryptToAsync (encryptedData, decryptedData, false, cancellationToken).GetAwaiter ().GetResult ();
+			using var armored = OpenArmoredInput (encryptedData, decryptedData);
+			var decrypted = OpenEncryptedData (ReadEncryptedDataList (armored), cancellationToken);
+			var factory = new PgpObjectFactory (decrypted.Plaintext);
+			List<IDigitalSignature>? onepassList = null;
+			PgpSignatureList? signatureList = null;
+			var position = decryptedData.Position;
+			bool compressed = false;
+			long nwritten = 0;
+
+			while (factory.NextPgpObject () is PgpObject obj) {
+				cancellationToken.ThrowIfCancellationRequested ();
+
+				if (obj is PgpCompressedData data) {
+					if (compressed)
+						throw new PgpException ("Recursive compression packets are not supported.");
+
+					compressed = true;
+					factory = new PgpObjectFactory (data.GetDataStream ());
+				} else if (obj is PgpOnePassSignatureList onepasses && nwritten == 0) {
+					onepassList = GetOnePassSignatures (onepasses, cancellationToken);
+				} else if (obj is PgpSignatureList packets) {
+					signatureList = packets;
+				} else if (obj is PgpLiteralData literal) {
+					using var stream = literal.GetDataStream ();
+					var buf = ArrayPool<byte>.Shared.Rent (BufferLength);
+					int nread;
+
+					try {
+						while ((nread = stream.Read (buf, 0, BufferLength)) > 0) {
+							cancellationToken.ThrowIfCancellationRequested ();
+
+							if (onepassList != null)
+								UpdateOnePassSignatures (onepassList, buf, nread);
+
+							decryptedData.Write (buf, 0, nread);
+							nwritten += nread;
+						}
+					} finally {
+						ArrayPool<byte>.Shared.Return (buf);
+					}
+				}
+			}
+
+			cancellationToken.ThrowIfCancellationRequested ();
+
+			CheckIntegrity (decrypted.Encrypted);
+
+			if (signatureList == null)
+				return null;
+
+			if (onepassList != null && signatureList.Count == onepassList.Count)
+				return CompleteOnePassSignatures (onepassList, signatureList);
+
+			decryptedData.Position = position;
+
+			var signatures = GetDigitalSignatures (signatureList, decryptedData, cancellationToken);
+			decryptedData.Position = decryptedData.Length;
+
+			return signatures;
 		}
 
 		/// <summary>
@@ -2666,9 +2769,67 @@ namespace MimeKit.Cryptography {
 		/// <exception cref="Org.BouncyCastle.Bcpg.OpenPgp.PgpException">
 		/// An OpenPGP error occurred.
 		/// </exception>
-		public Task<DigitalSignatureCollection?> DecryptToAsync (Stream encryptedData, Stream decryptedData, CancellationToken cancellationToken = default)
+		public async Task<DigitalSignatureCollection?> DecryptToAsync (Stream encryptedData, Stream decryptedData, CancellationToken cancellationToken = default)
 		{
-			return DecryptToAsync (encryptedData, decryptedData, true, cancellationToken);
+			using var armored = OpenArmoredInput (encryptedData, decryptedData);
+			var decrypted = await OpenEncryptedDataAsync (ReadEncryptedDataList (armored), cancellationToken).ConfigureAwait (false);
+			var factory = new PgpObjectFactory (decrypted.Plaintext);
+			List<IDigitalSignature>? onepassList = null;
+			PgpSignatureList? signatureList = null;
+			var position = decryptedData.Position;
+			bool compressed = false;
+			long nwritten = 0;
+
+			while (factory.NextPgpObject () is PgpObject obj) {
+				cancellationToken.ThrowIfCancellationRequested ();
+
+				if (obj is PgpCompressedData data) {
+					if (compressed)
+						throw new PgpException ("Recursive compression packets are not supported.");
+
+					compressed = true;
+					factory = new PgpObjectFactory (data.GetDataStream ());
+				} else if (obj is PgpOnePassSignatureList onepasses && nwritten == 0) {
+					onepassList = await GetOnePassSignaturesAsync (onepasses, cancellationToken).ConfigureAwait (false);
+				} else if (obj is PgpSignatureList packets) {
+					signatureList = packets;
+				} else if (obj is PgpLiteralData literal) {
+					using var stream = literal.GetDataStream ();
+					var buf = ArrayPool<byte>.Shared.Rent (BufferLength);
+					int nread;
+
+					try {
+						while ((nread = stream.Read (buf, 0, BufferLength)) > 0) {
+							cancellationToken.ThrowIfCancellationRequested ();
+
+							if (onepassList != null)
+								UpdateOnePassSignatures (onepassList, buf, nread);
+
+							await decryptedData.WriteAsync (buf, 0, nread, cancellationToken).ConfigureAwait (false);
+							nwritten += nread;
+						}
+					} finally {
+						ArrayPool<byte>.Shared.Return (buf);
+					}
+				}
+			}
+
+			cancellationToken.ThrowIfCancellationRequested ();
+
+			CheckIntegrity (decrypted.Encrypted);
+
+			if (signatureList == null)
+				return null;
+
+			if (onepassList != null && signatureList.Count == onepassList.Count)
+				return CompleteOnePassSignatures (onepassList, signatureList);
+
+			decryptedData.Position = position;
+
+			var signatures = await GetDigitalSignaturesAsync (signatureList, decryptedData, cancellationToken).ConfigureAwait (false);
+			decryptedData.Position = decryptedData.Length;
+
+			return signatures;
 		}
 
 		/// <summary>

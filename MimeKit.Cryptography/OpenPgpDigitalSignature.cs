@@ -27,7 +27,9 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.Collections.Generic;
 
+using Org.BouncyCastle.Bcpg;
 using Org.BouncyCastle.Bcpg.OpenPgp;
 
 namespace MimeKit.Cryptography {
@@ -68,6 +70,62 @@ namespace MimeKit.Cryptography {
 
 		internal PgpSignature? Signature {
 			get; set;
+		}
+
+		/// <summary>
+		/// Get the OpenPGP signature type.
+		/// </summary>
+		/// <remarks>
+		/// The signature type describes how the signed data is interpreted. For example,
+		/// <see cref="PgpSignature.CanonicalTextDocument"/> denotes a canonical text signature.
+		/// </remarks>
+		/// <value>The signature type, or <see langword="null"/> if unavailable.</value>
+		public int? SignatureType {
+			get { return Signature?.SignatureType ?? OnePassSignature?.SignatureType; }
+		}
+
+		/// <summary>
+		/// Get the issuer's key identifier.
+		/// </summary>
+		/// <remarks>
+		/// The identifier can help locate the signing key, but does not establish the
+		/// signer's identity or the validity of the signature.
+		/// </remarks>
+		/// <value>The issuer's key identifier, or <see langword="null"/> if unavailable.</value>
+		public long? IssuerKeyId {
+			get {
+				long id = Signature?.KeyId ?? 0;
+				if (id == 0)
+					id = OnePassSignature?.KeyId ?? 0;
+				return id == 0 ? null : id;
+			}
+		}
+
+		/// <summary>
+		/// Get the signature expiration interval.
+		/// </summary>
+		/// <remarks>
+		/// The interval is measured from <see cref="CreationDate"/>. Only the hashed
+		/// expiration subpacket is used. An explicit zero means the signature does not expire.
+		/// </remarks>
+		/// <value>The interval in seconds, or <see langword="null"/> if the subpacket is absent.</value>
+		public long? SignatureExpirationTime {
+			get {
+				var packets = Signature?.GetHashedSubPackets ();
+				return packets != null && packets.HasSubpacket (SignatureSubpacketTag.ExpireTime) ? packets.GetSignatureExpirationTime () : null;
+			}
+		}
+
+		/// <summary>
+		/// Get the critical hashed signature subpacket tags.
+		/// </summary>
+		/// <remarks>
+		/// Use these tags to determine whether the application understands all critical
+		/// subpackets covered by the signature. Unhashed subpackets are excluded.
+		/// </remarks>
+		/// <value>A read-only list of critical hashed subpacket tags.</value>
+		public IReadOnlyList<SignatureSubpacketTag> CriticalHashedSubpacketTags {
+			get { return Array.AsReadOnly (Signature?.GetHashedSubPackets ()?.GetCriticalTags () ?? Array.Empty<SignatureSubpacketTag> ()); }
 		}
 
 		#region IDigitalSignature implementation

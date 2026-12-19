@@ -24,6 +24,8 @@
 // THE SOFTWARE.
 //
 
+using System;
+
 using MimeKit.Utils;
 using MimeKit.IO.Filters;
 
@@ -76,6 +78,45 @@ namespace MimeKit.Cryptography {
 			new OpenPgpMarker ("-----BEGIN PGP PRIVATE KEY BLOCK-----", OpenPgpState.None, OpenPgpState.BeginPgpPrivateKeyBlock, false),
 			new OpenPgpMarker ("-----END PGP PRIVATE KEY BLOCK-----", OpenPgpState.BeginPgpPrivateKeyBlock, OpenPgpState.EndPgpPrivateKeyBlock, true)
 		};
+
+		internal static bool TryMatchMarker (ReadOnlySpan<byte> line, out OpenPgpBlockKind kind, out bool isEnd)
+		{
+			if (!line.IsEmpty && line[0] == '-') {
+				foreach (var marker in OpenPgpMarkers) {
+					if (!line.SequenceEqual (marker.Marker))
+						continue;
+
+					isEnd = marker.IsEnd;
+					switch (marker.DetectedState) {
+					case OpenPgpState.BeginPgpMessage:
+					case OpenPgpState.EndPgpMessage:
+						kind = OpenPgpBlockKind.Message;
+						break;
+					case OpenPgpState.BeginPgpSignedMessage:
+						kind = OpenPgpBlockKind.SignedMessage;
+						break;
+					case OpenPgpState.BeginPgpPublicKeyBlock:
+					case OpenPgpState.EndPgpPublicKeyBlock:
+						kind = OpenPgpBlockKind.PublicKey;
+						break;
+					case OpenPgpState.BeginPgpPrivateKeyBlock:
+					case OpenPgpState.EndPgpPrivateKeyBlock:
+						kind = OpenPgpBlockKind.PrivateKey;
+						break;
+					default:
+						kind = OpenPgpBlockKind.Signature;
+						break;
+					}
+
+					return true;
+				}
+			}
+
+			kind = default;
+			isEnd = false;
+
+			return false;
+		}
 
 		OpenPgpState state;
 		int position, next;

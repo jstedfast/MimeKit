@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+* Added inline OpenPGP discovery for MIME parts and decoded streams in `MimeKit.Cryptography`.
+  Inspect, verify or decrypt individual blocks without treating surrounding text as protected.
+  `OpenPgpDigitalSignature` now exposes signature type, issuer key ID, expiration and critical hashed tags.
 * Fixed `HtmlToHtml` ignoring `SuppressInnerContent` on self-closing non-void HTML
   tags such as `<object/>`. (issue #1308)
 * Fixed excessive CPU use when loading TNEF messages and attachments with repeated legacy attributes.
