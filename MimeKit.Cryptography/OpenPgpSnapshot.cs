@@ -36,6 +36,7 @@ namespace MimeKit.Cryptography {
 	sealed class OpenPgpSnapshot : IDisposable
 	{
 		readonly SemaphoreSlim mutex = new SemaphoreSlim (1, 1);
+		readonly object lifetimeLock = new object ();
 		readonly Func<Stream>? temporaryStreamFactory;
 		readonly long threshold;
 		Stream storage = new MemoryBlockStream ();
@@ -138,7 +139,7 @@ namespace MimeKit.Cryptography {
 
 		internal Stream OpenRead (long offset, long length)
 		{
-			lock (this) {
+			lock (lifetimeLock) {
 				if (disposed)
 					throw new ObjectDisposedException (nameof (OpenPgpDocument));
 
@@ -151,7 +152,7 @@ namespace MimeKit.Cryptography {
 
 		void Release ()
 		{
-			lock (this) {
+			lock (lifetimeLock) {
 				if (--owners == 0) {
 					mutex.Dispose ();
 					storage.Dispose ();
@@ -167,7 +168,7 @@ namespace MimeKit.Cryptography {
 		/// </remarks>
 		public void Dispose ()
 		{
-			lock (this) {
+			lock (lifetimeLock) {
 				if (!disposed) {
 					disposed = true;
 					Release ();
