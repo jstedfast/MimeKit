@@ -69,6 +69,14 @@ namespace UnitTests.Cryptography {
 			return part;
 		}
 
+		static byte[] GetHeaderBytes (HeaderList headers)
+		{
+			using var stream = new MemoryStream ();
+			headers.WriteTo (stream);
+
+			return stream.ToArray ();
+		}
+
 		static void AssertDecodedSegments (OpenPgpDocument doc)
 		{
 			Assert.That (doc.HasSnapshot, Is.True);
@@ -99,11 +107,11 @@ namespace UnitTests.Cryptography {
 		public void TestDecodedSegments ([Values (ContentEncoding.EightBit, ContentEncoding.Base64, ContentEncoding.QuotedPrintable)] ContentEncoding encoding)
 		{
 			using var part = CreateTextPart (encoding, out var encoded);
-			var headers = part.Headers.ToString ();
+			var headers = GetHeaderBytes (part.Headers);
 			var original = part.Content;
 			using var doc = part.ScanOpenPgp ();
 			Assert.That (part.Content, Is.SameAs (original));
-			Assert.That (part.Headers.ToString (), Is.EqualTo (headers));
+			Assert.That (GetHeaderBytes (part.Headers), Is.EqualTo (headers));
 			part.Dispose ();
 			Array.Clear (encoded);
 
@@ -121,11 +129,11 @@ namespace UnitTests.Cryptography {
 		public async Task TestDecodedSegmentsAsync ([Values (ContentEncoding.EightBit, ContentEncoding.Base64, ContentEncoding.QuotedPrintable)] ContentEncoding encoding)
 		{
 			using var part = CreateTextPart (encoding, out var encoded);
-			var headers = part.Headers.ToString ();
+			var headers = GetHeaderBytes (part.Headers);
 			var original = part.Content;
 			using var doc = await part.ScanOpenPgpAsync ();
 			Assert.That (part.Content, Is.SameAs (original));
-			Assert.That (part.Headers.ToString (), Is.EqualTo (headers));
+			Assert.That (GetHeaderBytes (part.Headers), Is.EqualTo (headers));
 			part.Dispose ();
 			Array.Clear (encoded);
 
