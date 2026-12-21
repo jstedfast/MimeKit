@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed S/MIME verification in `BouncyCastleSecureMimeContext` to validate the trust
+  chain for the exact certificate used to verify the signature.
 * Fixed `HtmlToHtml` leaving child elements open when removing a `</noscript>` tag,
   which could change the markup on a second conversion. (issue #1310)
 * Fixed `TnefPropertyReader` reporting an offset past the end of a truncated stream

@@ -43,6 +43,26 @@ namespace UnitTests.Cryptography {
 	{
 		class TestableTemporarySecureMimeContext : TemporarySecureMimeContext
 		{
+			sealed class RecordingStore (IStore<X509Certificate> store) : IStore<X509Certificate>
+			{
+				public X509Certificate Target { get; private set; }
+
+				public IEnumerable<X509Certificate> EnumerateMatches (ISelector<X509Certificate> selector)
+				{
+					Target ??= (selector as X509CertStoreSelector)?.Certificate;
+					return store.EnumerateMatches (selector);
+				}
+			}
+
+			RecordingStore intermediates;
+
+			public X509Certificate PathTarget => intermediates?.Target;
+
+			protected override IStore<X509Certificate> GetIntermediateCertificates ()
+			{
+				return intermediates = new RecordingStore (base.GetIntermediateCertificates ());
+			}
+
 			public int TrustedAnchorCount {
 				get { return GetTrustedAnchors ().Count; }
 			}
@@ -143,6 +163,7 @@ namespace UnitTests.Cryptography {
 				Assert.That (signature.Verify (true), Is.True);
 				if (trusted) {
 					Assert.That (signature.ChainException, Is.Null);
+					Assert.That (ctx.PathTarget, Is.EqualTo (root));
 					Assert.That (signature.Verify (), Is.True);
 				} else {
 					Assert.That (signature.Chain, Is.Null);

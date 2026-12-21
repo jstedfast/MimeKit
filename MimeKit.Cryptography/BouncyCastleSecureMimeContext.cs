@@ -753,12 +753,15 @@ namespace MimeKit.Cryptography {
 			return chain;
 		}
 
-		PkixCertPath BuildCertPath (ISelector<X509Certificate> selector, ISet<TrustAnchor> anchors, IStore<X509Certificate> certificates, IStore<X509Crl> crls, X509Certificate? certificate, DateTime signingTime, bool checkRevocation)
+		PkixCertPath BuildCertPath (ISet<TrustAnchor> anchors, IStore<X509Certificate> certificates, IStore<X509Crl> crls, X509Certificate? certificate, DateTime signingTime, bool checkRevocation)
 		{
-			var intermediates = new X509CertificateStore ();
+			if (certificate == null)
+				throw new PkixCertPathBuilderException ("Missing signer certificate.");
 
-			if (certificate != null)
-				intermediates.Add (certificate);
+			// A signer identifier can match multiple certificates. Validate only the one used to verify the signature.
+			var selector = new X509CertStoreSelector { Certificate = certificate };
+			var intermediates = new X509CertificateStore ();
+			intermediates.Add (certificate);
 
 			foreach (X509Certificate cert in certificates.EnumerateMatches (null))
 				intermediates.Add (cert);
@@ -1158,13 +1161,13 @@ namespace MimeKit.Cryptography {
 				}
 
 				try {
-					var chain = BuildCertPath (signerInfo.SignerID, anchors, certificates, crls, certificate, signature.CreationDate, false);
+					var chain = BuildCertPath (anchors, certificates, crls, certificate, signature.CreationDate, false);
 
 					if (CheckCertificateRevocation) {
 						foreach (var cert in chain.Certificates)
 							DownloadCrls (cert, cancellationToken);
 
-						chain = BuildCertPath (signerInfo.SignerID, anchors, certificates, crls, certificate, signature.CreationDate, true);
+						chain = BuildCertPath (anchors, certificates, crls, certificate, signature.CreationDate, true);
 					}
 
 					signature.Chain = chain;
@@ -1212,13 +1215,13 @@ namespace MimeKit.Cryptography {
 				}
 
 				try {
-					var chain = BuildCertPath (signerInfo.SignerID, anchors, certificates, crls, certificate, signature.CreationDate, false);
+					var chain = BuildCertPath (anchors, certificates, crls, certificate, signature.CreationDate, false);
 
 					if (CheckCertificateRevocation) {
 						foreach (var cert in chain.Certificates)
 							await DownloadCrlsAsync (cert, cancellationToken).ConfigureAwait (false);
 
-						chain = BuildCertPath (signerInfo.SignerID, anchors, certificates, crls, certificate, signature.CreationDate, true);
+						chain = BuildCertPath (anchors, certificates, crls, certificate, signature.CreationDate, true);
 					}
 
 					signature.Chain = chain;
@@ -1532,10 +1535,6 @@ namespace MimeKit.Cryptography {
 
 		void ValidateRecipientCertificate (CmsRecipient recipient, CancellationToken cancellationToken = default)
 		{
-			var selector = new X509CertStoreSelector () {
-				Certificate = recipient.Certificate
-			};
-
 			var userCertificateStore = new X509CertificateStore ();
 			userCertificateStore.Add (recipient.Certificate);
 
@@ -1544,12 +1543,12 @@ namespace MimeKit.Cryptography {
 			var now = DateTime.UtcNow;
 
 			try {
-				var chain = BuildCertPath (selector, trustedAnchors, userCertificateStore, crls, recipient.Certificate, now, false);
+				var chain = BuildCertPath (trustedAnchors, userCertificateStore, crls, recipient.Certificate, now, false);
 
 				foreach (var certificate in chain.Certificates)
 					DownloadCrls (certificate, cancellationToken);
 
-				BuildCertPath (selector, trustedAnchors, userCertificateStore, crls, recipient.Certificate, now, true);
+				BuildCertPath (trustedAnchors, userCertificateStore, crls, recipient.Certificate, now, true);
 			} catch (OperationCanceledException) {
 				throw;
 			} catch (Exception ex) {
@@ -1559,10 +1558,6 @@ namespace MimeKit.Cryptography {
 
 		async Task ValidateRecipientCertificateAsync (CmsRecipient recipient, CancellationToken cancellationToken = default)
 		{
-			var selector = new X509CertStoreSelector () {
-				Certificate = recipient.Certificate
-			};
-
 			var userCertificateStore = new X509CertificateStore ();
 			userCertificateStore.Add (recipient.Certificate);
 
@@ -1571,12 +1566,12 @@ namespace MimeKit.Cryptography {
 			var now = DateTime.UtcNow;
 
 			try {
-				var chain = BuildCertPath (selector, trustedAnchors, userCertificateStore, crls, recipient.Certificate, now, false);
+				var chain = BuildCertPath (trustedAnchors, userCertificateStore, crls, recipient.Certificate, now, false);
 
 				foreach (var certificate in chain.Certificates)
 					await DownloadCrlsAsync (certificate, cancellationToken).ConfigureAwait (false);
 
-				BuildCertPath (selector, trustedAnchors, userCertificateStore, crls, recipient.Certificate, now, true);
+				BuildCertPath (trustedAnchors, userCertificateStore, crls, recipient.Certificate, now, true);
 			} catch (OperationCanceledException) {
 				throw;
 			} catch (Exception ex) {
