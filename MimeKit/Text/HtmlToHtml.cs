@@ -389,9 +389,9 @@ namespace MimeKit.Text {
 			return tag.Id == HtmlTagId.Unknown && tag.Name.Equals ("template", StringComparison.OrdinalIgnoreCase);
 		}
 
-		static bool IsFormatting (HtmlOpenElementStack.ClosedElement element, bool anchorsOnly)
+		static bool IsAnchor (HtmlOpenElementStack.ClosedElement element)
 		{
-			return !element.IsForeign && (anchorsOnly ? element.Id == HtmlTagId.A : element.Id.IsFormattingElement ());
+			return !element.IsForeign && element.Id == HtmlTagId.A;
 		}
 
 		// Get whether a start tag remains within the <head> element according to the "in head" insertion mode rules.
@@ -529,13 +529,13 @@ namespace MimeKit.Text {
 					return element.IsSpecial && !(unwrapNoScript && element.Id == HtmlTagId.NoScript);
 				}
 
-				void CloseImplicitFormatting (int first, bool anchorsOnly)
+				void CloseImplicitAnchors (int first)
 				{
 					var closed = treeConstruction.ClosedElements;
 					int lastFormatting = closed.Count - 1;
 					long blocks = 0;
 
-					while (lastFormatting >= first && !IsFormatting (closed[lastFormatting], anchorsOnly))
+					while (lastFormatting >= first && !IsAnchor (closed[lastFormatting]))
 						lastFormatting--;
 
 					for (int i = first; i <= lastFormatting; i++) {
@@ -544,7 +544,7 @@ namespace MimeKit.Text {
 						if (IsRetainedBlock (element))
 							blocks += element.Count;
 
-						if (!IsFormatting (element, anchorsOnly) || stack.Peek (element.Name)?.DeleteEndTag == true)
+						if (!IsAnchor (element) || stack.Peek (element.Name)?.DeleteEndTag == true)
 							continue;
 
 						// Don't move every nested formatting element across the same blocks. Close shared blocks
@@ -607,22 +607,22 @@ namespace MimeKit.Text {
 						// also makes the conversion idempotent since converting the output again will not implicitly close any
 						// foreign elements.
 						var closed = treeConstruction.ClosedElements;
-						int lastForeign = closed.Count - 1;
+						int lastExplicit = closed.Count - 1;
 
-						while (lastForeign >= 0 && !closed[lastForeign].IsForeign)
-							lastForeign--;
+						// An omitted </noscript> cannot close any of its children on reparse.
+						// Write all their end tags, not just those needed to leave foreign content.
+						if (!(unwrapNoScript && tag.IsEndTag && tag.Id == HtmlTagId.NoScript)) {
+							while (lastExplicit >= 0 && !closed[lastExplicit].IsForeign)
+								lastExplicit--;
+						}
 
-						for (int i = 0; i <= lastForeign; i++)
+						for (int i = 0; i <= lastExplicit; i++)
 							WriteImplicitEndTags (closed[i]);
 
 						// A new paragraph can pop an HTML anchor that a browser will reconstruct before a
 						// later <svg>. Without recovery, explicitly close the anchor while it is still in scope.
-						// An omitted </noscript> also needs explicit closes for formatting nested inside it.
-						bool closeAnchors = !tag.IsEndTag && tag.Id == HtmlTagId.P;
-						bool closeFormatting = tag.IsEndTag && tag.Id == HtmlTagId.NoScript && unwrapNoScript;
-
-						if ((closeAnchors || closeFormatting) && !tokenizer.EnableFormattingRecovery && !stack.SuppressContent)
-							CloseImplicitFormatting (lastForeign + 1, closeAnchors);
+						if (!tag.IsEndTag && tag.Id == HtmlTagId.P && !tokenizer.EnableFormattingRecovery && !stack.SuppressContent)
+							CloseImplicitAnchors (lastExplicit + 1);
 
 						treeConstruction.ClearClosedElements ();
 

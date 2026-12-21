@@ -792,6 +792,7 @@ namespace UnitTests.Text {
 		[TestCase ("<table><math><mi><e/>x<table>", false, "<table><math><mi><e/>x</e></mi></math><table>")]
 		[TestCase ("<table><math><mi><e/>x</mi></math><table>", false, "<table><math><mi><e/>x</mi></math></e></mi></math><table>")]
 		[TestCase ("<svg><noscript><g><p>x", false, "<svg><g></g></svg><p>x")]
+		[TestCase ("<table><math><mi><noscript><span><span></noscript><table>", false, "<table><math><mi><span><span></span></span></mi></math><table>")]
 		public void TestImplicitlyClosedForeignElements (string input, bool fragment, string expected)
 		{
 			var converter = new HtmlToHtml {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed `HtmlToHtml` leaving child elements open when removing a `</noscript>` tag,
+  which could change the markup on a second conversion. (issue #1310)
 * Fixed `TnefPropertyReader` reporting an offset past the end of a truncated stream
   when a property lacks room for padding. (issue #1309)
 * Added inline OpenPGP discovery for MIME parts and decoded streams in `MimeKit.Cryptography`.
