@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2011/08/nuspec.xsd">
   <metadata minClientVersion="2.12">
     <id>MimeKit.Cryptography</id>
-    <version>5.1.1</version>
+    <version>5.2.0</version>
     <title>MimeKit.Cryptography</title>
     <authors>Jeffrey Stedfast</authors>
     <owners>Jeffrey Stedfast</owners>
@@ -22,9 +22,12 @@
     </description>
     <summary>An Open Source library for creating and parsing MIME, S/MIME and PGP messages on desktop and mobile platforms.</summary>
     <releaseNotes>
-MimeKit.Cryptography 5.1.1 highlights:
+MimeKit.Cryptography 5.2.0 highlights:
 
-* Updated System.Security.Cryptography.Pkcs and its transitive Microsoft.Bcl.Cryptography dependency to 10.0.16 to address CVE-2026-128145, a denial-of-service vulnerability when validating crafted JSON or CBOR input.
+* Fixed BouncyCastleSecureMimeContext to validate the trust chain for the exact certificate used to verify an S/MIME signature.
+* Added support for finding, verifying and decrypting individual inline OpenPGP blocks in MIME parts and decoded streams without treating surrounding text as protected.
+* OpenPgpDigitalSignature now exposes the signature type, issuer key ID, expiration and critical hashed tags.
+* DKIM and ARC verification now reuse parsed public keys while still checking for key rotation, revocation and restrictions on every lookup.
 
 Full release notes and compatibility changes: https://github.com/jstedfast/MimeKit/blob/master/ReleaseNotes.md
     </releaseNotes>
@@ -55,37 +58,37 @@ Full release notes and compatibility changes: https://github.com/jstedfast/MimeK
     <dependencies>
       <group targetFramework="net462">
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
       </group>
       <group targetFramework="net47">
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
       </group>
       <group targetFramework="net48">
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
       </group>
       <group targetFramework="net8.0">
         <dependency id="System.Security.Cryptography.Pkcs" version="10.0.16" />
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
       </group>
       <group targetFramework="net10.0">
         <dependency id="System.Security.Cryptography.Pkcs" version="10.0.16" />
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
       </group>
       <group targetFramework="netstandard2.0">
         <dependency id="System.Security.Cryptography.Pkcs" version="10.0.16" />
         <dependency id="System.Data.DataSetExtensions" version="4.5.0" />
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
       </group>
       <group targetFramework="netstandard2.1">
         <dependency id="System.Security.Cryptography.Pkcs" version="10.0.16" />
         <dependency id="System.Text.Encoding.CodePages" version="10.0.0" />
         <dependency id="BouncyCastle.Cryptography" version="2.7.0" />
-        <dependency id="MimeKit.Core" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
       </group>
     </dependencies>
   </metadata>

@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2011/08/nuspec.xsd">
   <metadata minClientVersion="2.12">
     <id>MimeKit</id>
-    <version>5.1.1</version>
+    <version>5.2.0</version>
     <title>MimeKit</title>
     <authors>Jeffrey Stedfast</authors>
     <owners>Jeffrey Stedfast</owners>
@@ -21,11 +21,14 @@
       For those that need SMTP, POP3 or IMAP support, check out https://github.com/jstedfast/MailKit    </description>
     <summary>An Open Source library for creating and parsing MIME, S/MIME and PGP messages on desktop and mobile platforms.</summary>
     <releaseNotes>
-MimeKit 5.1.1 highlights:
+MimeKit 5.2.0 highlights:
 
-* Updated System.Security.Cryptography.Pkcs and its transitive Microsoft.Bcl.Cryptography dependency to 10.0.16 to address CVE-2026-128145, a denial-of-service vulnerability when validating crafted JSON or CBOR input.
-* Fixed HtmlToHtml leaving formatting elements open when unwrapping noscript, causing subsequent SVG or MathML content to change on reconversion.
-* Fixed HtmlTokenizer handling of formatting end tags that exceed the element-depth limit, preventing HtmlToHtml output from changing on a second conversion.
+* Fixed S/MIME trust validation to check the exact certificate used to verify the signature.
+* Fixed excessive CPU use when processing repeated legacy TNEF attributes and quadratic copying when parsing invalid lines before the first message header.
+* Switched header lookups and other case-insensitive comparisons to StringComparer.OrdinalIgnoreCase on .NET Framework and .NET Standard 2.0.
+* Fixed HtmlToHtml leaving child elements open when unwrapping noscript and ignoring SuppressInnerContent on self-closing non-void tags.
+* Added support for finding, verifying and decrypting individual inline OpenPGP blocks in MIME parts and decoded streams.
+* DKIM and ARC verification now reuse parsed public keys while still checking for key rotation, revocation and restrictions on every lookup.
 
 Full release notes and compatibility changes: https://github.com/jstedfast/MimeKit/blob/master/ReleaseNotes.md
     </releaseNotes>
@@ -35,32 +38,32 @@ Full release notes and compatibility changes: https://github.com/jstedfast/MimeK
     <readme>docs\README.md</readme>
     <dependencies>
       <group targetFramework="net462">
-        <dependency id="MimeKit.Core" version="5.1.1" />
-        <dependency id="MimeKit.Cryptography" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
+        <dependency id="MimeKit.Cryptography" version="5.2.0" />
       </group>
       <group targetFramework="net47">
-        <dependency id="MimeKit.Core" version="5.1.1" />
-        <dependency id="MimeKit.Cryptography" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
+        <dependency id="MimeKit.Cryptography" version="5.2.0" />
       </group>
       <group targetFramework="net48">
-        <dependency id="MimeKit.Core" version="5.1.1" />
-        <dependency id="MimeKit.Cryptography" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
+        <dependency id="MimeKit.Cryptography" version="5.2.0" />
       </group>
       <group targetFramework="net8.0">
-        <dependency id="MimeKit.Core" version="5.1.1" />
-        <dependency id="MimeKit.Cryptography" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
+        <dependency id="MimeKit.Cryptography" version="5.2.0" />
       </group>
       <group targetFramework="net10.0">
-        <dependency id="MimeKit.Core" version="5.1.1" />
-        <dependency id="MimeKit.Cryptography" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
+        <dependency id="MimeKit.Cryptography" version="5.2.0" />
       </group>
       <group targetFramework="netstandard2.0">
-        <dependency id="MimeKit.Core" version="5.1.1" />
-        <dependency id="MimeKit.Cryptography" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
+        <dependency id="MimeKit.Cryptography" version="5.2.0" />
       </group>
       <group targetFramework="netstandard2.1">
-        <dependency id="MimeKit.Core" version="5.1.1" />
-        <dependency id="MimeKit.Cryptography" version="5.1.1" />
+        <dependency id="MimeKit.Core" version="5.2.0" />
+        <dependency id="MimeKit.Cryptography" version="5.2.0" />
       </group>
     </dependencies>
   </metadata>

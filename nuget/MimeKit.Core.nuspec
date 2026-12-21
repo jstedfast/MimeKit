@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2011/08/nuspec.xsd">
   <metadata minClientVersion="2.12">
     <id>MimeKit.Core</id>
-    <version>5.1.1</version>
+    <version>5.2.0</version>
     <title>MimeKit.Core</title>
     <authors>Jeffrey Stedfast</authors>
     <owners>Jeffrey Stedfast</owners>
@@ -22,10 +22,13 @@
     </description>
     <summary>An Open Source library for creating and parsing MIME messages and Unix mbox files on desktop and mobile platforms.</summary>
     <releaseNotes>
-MimeKit.Core 5.1.1 highlights:
+MimeKit.Core 5.2.0 highlights:
 
-* Fixed HtmlToHtml leaving formatting elements open when unwrapping noscript, causing subsequent SVG or MathML content to change on reconversion.
-* Fixed HtmlTokenizer handling of formatting end tags that exceed the element-depth limit, preventing HtmlToHtml output from changing on a second conversion.
+* Fixed excessive CPU use when loading TNEF messages and attachments with repeated legacy attributes.
+* Switched header lookups and other case-insensitive comparisons to StringComparer.OrdinalIgnoreCase on .NET Framework and .NET Standard 2.0.
+* Fixed quadratic copying in MimeParser when preserving invalid lines before the first message header.
+* Fixed HtmlToHtml leaving child elements open when unwrapping noscript and ignoring SuppressInnerContent on self-closing non-void tags.
+* Fixed TnefPropertyReader reporting an offset past the end of a truncated stream when property padding is missing.
 
 Full release notes and compatibility changes: https://github.com/jstedfast/MimeKit/blob/master/ReleaseNotes.md
     </releaseNotes>

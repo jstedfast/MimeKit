@@ -1,23 +1,31 @@
 # Release Notes
 
-## Unreleased
+## MimeKit 5.2.0 (2026-12-21)
+
+### Security Fixes
 
 * Fixed S/MIME verification in `BouncyCastleSecureMimeContext` to validate the trust
   chain for the exact certificate used to verify the signature.
-* Fixed `HtmlToHtml` leaving child elements open when removing a `</noscript>` tag,
-  which could change the markup on a second conversion. (issue #1310)
-* Fixed `TnefPropertyReader` reporting an offset past the end of a truncated stream
-  when a property lacks room for padding. (issue #1309)
-* Added inline OpenPGP discovery for MIME parts and decoded streams in `MimeKit.Cryptography`.
-  Inspect, verify or decrypt individual blocks without treating surrounding text as protected.
-  `OpenPgpDigitalSignature` now exposes signature type, issuer key ID, expiration and critical hashed tags.
-* Fixed `HtmlToHtml` ignoring `SuppressInnerContent` on self-closing non-void HTML
-  tags such as `<object/>`. (issue #1308)
 * Fixed excessive CPU use when loading TNEF messages and attachments with repeated legacy attributes.
 * Replaced the custom case-insensitive comparer used for header names and other lookups
   on .NET Framework and .NET Standard 2.0 with `StringComparer.OrdinalIgnoreCase`.
 * Fixed quadratic copying in `MimeParser` when preserving multiple invalid lines before
   the first message header.
+
+### Bug Fixes
+
+* Fixed `HtmlToHtml` leaving child elements open when removing a `</noscript>` tag,
+  which could change the markup on a second conversion. (issue #1310)
+* Fixed `TnefPropertyReader` reporting an offset past the end of a truncated stream
+  when a property lacks room for padding. (issue #1309)
+* Fixed `HtmlToHtml` ignoring `SuppressInnerContent` on self-closing non-void HTML
+  tags such as `<object/>`. (issue #1308)
+
+### New Features
+
+* Added inline OpenPGP discovery for MIME parts and decoded streams in `MimeKit.Cryptography`.
+  Inspect, verify or decrypt individual blocks without treating surrounding text as protected.
+  `OpenPgpDigitalSignature` now exposes signature type, issuer key ID, expiration and critical hashed tags.
 * DKIM and ARC verification now reuse parsed public keys when DNS returns the same key
   material. Key rotation, revocation, and restrictions are still checked on every lookup.
 
