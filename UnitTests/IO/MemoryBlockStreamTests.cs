@@ -75,7 +75,7 @@ namespace UnitTests.IO {
 			var block = new MemoryBlockStream ();
 			block.Dispose ();
 
-			Assert.Throws<ObjectDisposedException> (() => block.Read (buf, 0, buf.Length));
+			Assert.Throws<ObjectDisposedException> (() => _ = block.Read (buf, 0, buf.Length));
 			Assert.ThrowsAsync<ObjectDisposedException> (() => block.ReadAsync (buf, 0, buf.Length));
 			Assert.Throws<ObjectDisposedException> (() => block.Write (buf, 0, buf.Length));
 			Assert.ThrowsAsync<ObjectDisposedException> (() => block.WriteAsync (buf, 0, buf.Length));

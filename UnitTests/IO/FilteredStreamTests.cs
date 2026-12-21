@@ -43,7 +43,7 @@ namespace UnitTests.IO {
 			filtered.Dispose ();
 
 			byte[] buf = new byte[1024];
-			Assert.Throws<ObjectDisposedException> (() => filtered.Read (buf, 0, buf.Length));
+			Assert.Throws<ObjectDisposedException> (() => _ = filtered.Read (buf, 0, buf.Length));
 			Assert.ThrowsAsync<ObjectDisposedException> (() => filtered.ReadAsync (buf, 0, buf.Length));
 			Assert.Throws<ObjectDisposedException> (() => filtered.Write (buf, 0, buf.Length));
 			Assert.ThrowsAsync<ObjectDisposedException> (() => filtered.WriteAsync (buf, 0, buf.Length));
@@ -66,7 +66,7 @@ namespace UnitTests.IO {
 				Assert.That (filtered.CanSeek, Is.False);
 				Assert.That (filtered.CanTimeout, Is.False);
 
-				Assert.Throws<NotImplementedException> (() => filtered.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotImplementedException> (() => _ = filtered.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => filtered.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => filtered.Seek (0, SeekOrigin.End));
 			}
@@ -77,7 +77,7 @@ namespace UnitTests.IO {
 				Assert.That (filtered.CanSeek, Is.False);
 				Assert.That (filtered.CanTimeout, Is.False);
 
-				Assert.Throws<NotSupportedException> (() => filtered.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotSupportedException> (() => _ = filtered.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotImplementedException> (() => filtered.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => filtered.Seek (0, SeekOrigin.End));
 			}
@@ -88,7 +88,7 @@ namespace UnitTests.IO {
 				Assert.That (filtered.CanSeek, Is.False);  // FilteredStream can never seek
 				Assert.That (filtered.CanTimeout, Is.False);
 
-				Assert.Throws<NotSupportedException> (() => filtered.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotSupportedException> (() => _ = filtered.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => filtered.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => filtered.Seek (0, SeekOrigin.End)); // FilteredStream can never seek
 			}

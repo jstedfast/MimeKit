@@ -489,7 +489,7 @@ namespace UnitTests.Tnef {
 			var value = reader.OpenValueStream ();
 
 			Assert.That (reader.Read (), Is.True, "Read #2");
-			Assert.Throws<InvalidOperationException> (() => value.Read (new byte[4], 0, 4));
+			Assert.Throws<InvalidOperationException> (() => _ = value.Read (new byte[4], 0, 4));
 		}
 
 		[Test]
@@ -507,7 +507,7 @@ namespace UnitTests.Tnef {
 			var value = reader.OpenValueStream ();
 
 			Assert.That (await reader.ReadAsync (), Is.True, "ReadAsync #2");
-			Assert.Throws<InvalidOperationException> (() => value.Read (new byte[4], 0, 4));
+			Assert.Throws<InvalidOperationException> (() => _ = value.Read (new byte[4], 0, 4));
 		}
 
 		#endregion

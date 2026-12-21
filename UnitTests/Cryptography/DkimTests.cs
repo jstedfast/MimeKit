@@ -1066,7 +1066,7 @@ namespace UnitTests.Cryptography {
 				Assert.That (stream.CanSeek, Is.False);
 				Assert.That (stream.CanTimeout, Is.False);
 
-				Assert.Throws<NotSupportedException> (() => stream.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotSupportedException> (() => _ = stream.Read (buffer, 0, buffer.Length));
 
 				Assert.Throws<ArgumentNullException> (() => stream.Write (null, 0, 0));
 				Assert.Throws<ArgumentOutOfRangeException> (() => stream.Write (buffer, -1, 0));
@@ -1104,7 +1104,7 @@ namespace UnitTests.Cryptography {
 				Assert.That (stream.CanSeek, Is.False);
 				Assert.That (stream.CanTimeout, Is.False);
 
-				Assert.Throws<NotSupportedException> (() => stream.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotSupportedException> (() => _ = stream.Read (buffer, 0, buffer.Length));
 
 				Assert.Throws<ArgumentNullException> (() => stream.Write (null, 0, 0));
 				Assert.Throws<ArgumentOutOfRangeException> (() => stream.Write (buffer, -1, 0));

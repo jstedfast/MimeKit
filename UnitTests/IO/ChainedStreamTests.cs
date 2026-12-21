@@ -88,7 +88,7 @@ namespace UnitTests.IO {
 				Assert.That (stream.CanSeek, Is.False);
 				Assert.That (stream.CanTimeout, Is.False);
 
-				Assert.Throws<NotImplementedException> (() => stream.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotImplementedException> (() => _ = stream.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => stream.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => stream.Seek (0, SeekOrigin.End));
 			}
@@ -101,7 +101,7 @@ namespace UnitTests.IO {
 				Assert.That (stream.CanSeek, Is.False);
 				Assert.That (stream.CanTimeout, Is.False);
 
-				Assert.Throws<NotSupportedException> (() => stream.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotSupportedException> (() => _ = stream.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotImplementedException> (() => stream.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => stream.Seek (0, SeekOrigin.End));
 			}
@@ -114,7 +114,7 @@ namespace UnitTests.IO {
 				Assert.That (stream.CanSeek, Is.True);
 				Assert.That (stream.CanTimeout, Is.False);
 
-				Assert.Throws<NotSupportedException> (() => stream.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotSupportedException> (() => _ = stream.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => stream.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotImplementedException> (() => stream.Seek (0, SeekOrigin.End));
 			}

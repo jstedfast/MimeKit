@@ -635,7 +635,7 @@ namespace UnitTests.Tnef {
 			Assert.Throws<NotSupportedException> (() => stream.Position = 0);
 			Assert.Throws<NotSupportedException> (() => stream.Seek (0, SeekOrigin.Begin));
 			Assert.Throws<NotSupportedException> (() => stream.SetLength (0));
-			Assert.Throws<NotSupportedException> (() => stream.Read (buffer, 0, buffer.Length));
+			Assert.Throws<NotSupportedException> (() => _ = stream.Read (buffer, 0, buffer.Length));
 
 			Assert.Throws<ArgumentNullException> (() => stream.Write (null, 0, 0));
 			Assert.Throws<ArgumentOutOfRangeException> (() => stream.Write (buffer, -1, 0));

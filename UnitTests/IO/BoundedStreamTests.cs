@@ -43,7 +43,7 @@ namespace UnitTests.IO {
 				Assert.That (bounded.CanSeek, Is.False);
 				Assert.That (bounded.CanTimeout, Is.False);
 
-				Assert.Throws<NotImplementedException> (() => bounded.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotImplementedException> (() => _ = bounded.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => bounded.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => bounded.Seek (0, SeekOrigin.End));
 			}
@@ -54,7 +54,7 @@ namespace UnitTests.IO {
 				Assert.That (bounded.CanSeek, Is.False);
 				Assert.That (bounded.CanTimeout, Is.False);
 
-				Assert.Throws<NotSupportedException> (() => bounded.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotSupportedException> (() => _ = bounded.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotImplementedException> (() => bounded.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => bounded.Seek (0, SeekOrigin.End));
 			}
@@ -65,7 +65,7 @@ namespace UnitTests.IO {
 				Assert.That (bounded.CanSeek, Is.True);
 				Assert.That (bounded.CanTimeout, Is.False);
 
-				Assert.Throws<NotSupportedException> (() => bounded.Read (buffer, 0, buffer.Length));
+				Assert.Throws<NotSupportedException> (() => _ = bounded.Read (buffer, 0, buffer.Length));
 				Assert.Throws<NotSupportedException> (() => bounded.Write (buffer, 0, buffer.Length));
 				Assert.Throws<NotImplementedException> (() => bounded.Seek (0, SeekOrigin.End));
 			}
@@ -106,7 +106,7 @@ namespace UnitTests.IO {
 					Assert.That (text, Is.EqualTo ("is some text..."));
 
 					// force eos state to be true
-					bounded.Read (buffer, 0, buffer.Length);
+					Assert.That (bounded.Read (buffer, 0, buffer.Length), Is.Zero);
 
 					position = bounded.Seek (-1 * n, SeekOrigin.End);
 					Assert.That (position, Is.EqualTo (0), "SeekOrigin.End");
@@ -187,8 +187,8 @@ namespace UnitTests.IO {
 
 					Assert.That (bounded.Length, Is.EqualTo (buffer.Length));
 
-					bounded.Read (buf, 0, buf.Length); // read the text
-					bounded.Read (buf, 0, buf.Length); // cause eos to be true
+					Assert.That (bounded.Read (buf, 0, buf.Length), Is.EqualTo (buffer.Length));
+					Assert.That (bounded.Read (buf, 0, buf.Length), Is.Zero);
 
 					Assert.That (bounded.Length, Is.EqualTo (buffer.Length));
 

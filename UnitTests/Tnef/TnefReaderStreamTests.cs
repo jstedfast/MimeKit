@@ -130,9 +130,9 @@ namespace UnitTests.Tnef {
 			Assert.That (value.CanWrite, Is.False, "CanWrite");
 			Assert.That (value.CanSeek, Is.False, "CanSeek");
 			Assert.That (value.CanTimeout, Is.False, "CanTimeout");
-			Assert.Throws<ArgumentNullException> (() => value.Read (null!, 0, buffer.Length));
-			Assert.Throws<ArgumentOutOfRangeException> (() => value.Read (buffer, -1, buffer.Length));
-			Assert.Throws<ArgumentOutOfRangeException> (() => value.Read (buffer, 0, -1));
+			Assert.Throws<ArgumentNullException> (() => _ = value.Read (null!, 0, buffer.Length));
+			Assert.Throws<ArgumentOutOfRangeException> (() => _ = value.Read (buffer, -1, buffer.Length));
+			Assert.Throws<ArgumentOutOfRangeException> (() => _ = value.Read (buffer, 0, -1));
 			Assert.Throws<NotSupportedException> (() => value.Write (buffer, 0, buffer.Length));
 			Assert.Throws<NotSupportedException> (() => value.Seek (0, SeekOrigin.End));
 			Assert.Throws<NotSupportedException> (() => value.SetLength (1024));
@@ -434,9 +434,9 @@ namespace UnitTests.Tnef {
 			Assert.That (await ReadAsync (reader, async), Is.True, "Read Owner");
 
 			if (async)
-				Assert.ThrowsAsync<InvalidOperationException> (async () => await value.ReadAsync (buffer, 0, buffer.Length));
+				Assert.ThrowsAsync<InvalidOperationException> (() => value.ReadAsync (buffer, 0, buffer.Length));
 			else
-				Assert.Throws<InvalidOperationException> (() => value.Read (buffer, 0, buffer.Length));
+				Assert.Throws<InvalidOperationException> (() => _ = value.Read (buffer, 0, buffer.Length));
 
 			value.Dispose ();
 		}
@@ -463,9 +463,9 @@ namespace UnitTests.Tnef {
 			value.Dispose ();
 
 			if (async)
-				Assert.ThrowsAsync<ObjectDisposedException> (async () => await value.ReadAsync (buffer, 0, buffer.Length));
+				Assert.ThrowsAsync<ObjectDisposedException> (() => value.ReadAsync (buffer, 0, buffer.Length));
 			else
-				Assert.Throws<ObjectDisposedException> (() => value.Read (buffer, 0, buffer.Length));
+				Assert.Throws<ObjectDisposedException> (() => _ = value.Read (buffer, 0, buffer.Length));
 		}
 
 		[Test]
@@ -507,12 +507,12 @@ namespace UnitTests.Tnef {
 			using var value = OpenValueStreamAsync (reader, TnefPropertyId.RecordKey, false).GetAwaiter ().GetResult ();
 			var buffer = new byte[64];
 
-			Assert.Throws<ArgumentNullException> (() => value.Read (null!, 0, 1));
-			Assert.Throws<ArgumentOutOfRangeException> (() => value.Read (buffer, -1, 1));
-			Assert.Throws<ArgumentOutOfRangeException> (() => value.Read (buffer, buffer.Length + 1, 1));
-			Assert.Throws<ArgumentOutOfRangeException> (() => value.Read (buffer, 0, -1));
-			Assert.Throws<ArgumentOutOfRangeException> (() => value.Read (buffer, 0, buffer.Length + 1));
-			Assert.Throws<ArgumentOutOfRangeException> (() => value.Read (buffer, 32, 33));
+			Assert.Throws<ArgumentNullException> (() => _ = value.Read (null!, 0, 1));
+			Assert.Throws<ArgumentOutOfRangeException> (() => _ = value.Read (buffer, -1, 1));
+			Assert.Throws<ArgumentOutOfRangeException> (() => _ = value.Read (buffer, buffer.Length + 1, 1));
+			Assert.Throws<ArgumentOutOfRangeException> (() => _ = value.Read (buffer, 0, -1));
+			Assert.Throws<ArgumentOutOfRangeException> (() => _ = value.Read (buffer, 0, buffer.Length + 1));
+			Assert.Throws<ArgumentOutOfRangeException> (() => _ = value.Read (buffer, 32, 33));
 		}
 
 		[Test]
@@ -523,12 +523,12 @@ namespace UnitTests.Tnef {
 			using var value = await OpenValueStreamAsync (reader, TnefPropertyId.RecordKey, true);
 			var buffer = new byte[64];
 
-			Assert.ThrowsAsync<ArgumentNullException> (async () => await value.ReadAsync (null!, 0, 1));
-			Assert.ThrowsAsync<ArgumentOutOfRangeException> (async () => await value.ReadAsync (buffer, -1, 1));
-			Assert.ThrowsAsync<ArgumentOutOfRangeException> (async () => await value.ReadAsync (buffer, buffer.Length + 1, 1));
-			Assert.ThrowsAsync<ArgumentOutOfRangeException> (async () => await value.ReadAsync (buffer, 0, -1));
-			Assert.ThrowsAsync<ArgumentOutOfRangeException> (async () => await value.ReadAsync (buffer, 0, buffer.Length + 1));
-			Assert.ThrowsAsync<ArgumentOutOfRangeException> (async () => await value.ReadAsync (buffer, 32, 33));
+			Assert.ThrowsAsync<ArgumentNullException> (() => value.ReadAsync (null!, 0, 1));
+			Assert.ThrowsAsync<ArgumentOutOfRangeException> (() => value.ReadAsync (buffer, -1, 1));
+			Assert.ThrowsAsync<ArgumentOutOfRangeException> (() => value.ReadAsync (buffer, buffer.Length + 1, 1));
+			Assert.ThrowsAsync<ArgumentOutOfRangeException> (() => value.ReadAsync (buffer, 0, -1));
+			Assert.ThrowsAsync<ArgumentOutOfRangeException> (() => value.ReadAsync (buffer, 0, buffer.Length + 1));
+			Assert.ThrowsAsync<ArgumentOutOfRangeException> (() => value.ReadAsync (buffer, 32, 33));
 		}
 
 		async Task RunTruncatedValueDoesNotReadPastTheEndOfTheStreamAsync (bool async)

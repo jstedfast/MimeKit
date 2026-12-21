@@ -208,7 +208,7 @@ namespace UnitTests.Tnef {
 			Assert.That (stream.CanRead, Is.False);
 			Assert.That (stream.CanSeek, Is.False);
 			Assert.That (stream.CanWrite, Is.True);
-			Assert.Throws<NotSupportedException> (() => stream.Read (new byte[1], 0, 1));
+			Assert.Throws<NotSupportedException> (() => _ = stream.Read (new byte[1], 0, 1));
 			Assert.Throws<NotSupportedException> (() => stream.Seek (0, SeekOrigin.Begin));
 			Assert.Throws<NotSupportedException> (() => stream.SetLength (0));
 			Assert.Throws<NotSupportedException> (() => stream.Position = 0);
