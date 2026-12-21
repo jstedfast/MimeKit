@@ -50,16 +50,7 @@ namespace MimeKit.Utils {
 		/// <remarks>
 		/// A string comparer that performs a case-insensitive ordinal string comparison.
 		/// </remarks>
-		public static readonly IEqualityComparer<string> OrdinalIgnoreCase;
-
-		static MimeUtils ()
-		{
-#if NETFRAMEWORK || NETSTANDARD2_0
-			OrdinalIgnoreCase = new OptimizedOrdinalIgnoreCaseComparer ();
-#else
-			OrdinalIgnoreCase = StringComparer.OrdinalIgnoreCase;
-#endif
-		}
+		public static readonly IEqualityComparer<string> OrdinalIgnoreCase = StringComparer.OrdinalIgnoreCase;
 
 #if !NET6_0_OR_GREATER
 		internal static void GetRandomBytes (byte[] buffer)

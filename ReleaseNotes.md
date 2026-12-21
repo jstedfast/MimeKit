@@ -12,8 +12,8 @@
 * Fixed `HtmlToHtml` ignoring `SuppressInnerContent` on self-closing non-void HTML
   tags such as `<object/>`. (issue #1308)
 * Fixed excessive CPU use when loading TNEF messages and attachments with repeated legacy attributes.
-* Fixed excessive CPU use when inserting malformed header fields on .NET Framework
-  and in the .NET Standard 2.0 build.
+* Replaced the custom case-insensitive comparer used for header names and other lookups
+  on .NET Framework and .NET Standard 2.0 with `StringComparer.OrdinalIgnoreCase`.
 * Fixed quadratic copying in `MimeParser` when preserving multiple invalid lines before
   the first message header.
 * DKIM and ARC verification now reuse parsed public keys when DNS returns the same key

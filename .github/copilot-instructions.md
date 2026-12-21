@@ -76,7 +76,7 @@ Note the asymmetry: the project directory `MimeKit/` produces an assembly named 
 There is no assembly literally named `MimeKit`.
 
 A handful of files are conditionally compiled or excluded via `<Compile Remove/Include>` in the
-csproj (e.g. `Utils/EventHandler.cs`, `Utils/OptimizedOrdinalComparer.cs`,
+csproj (e.g. `Utils/EventHandler.cs`,
 `NpgsqlCertificateDatabase.cs`, `LdapUri.cs`). Adding a file to one of those directories does not
 automatically mean it ships on every target framework — check the csproj conditions.
 
