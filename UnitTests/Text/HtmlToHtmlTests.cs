@@ -94,6 +94,24 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert (output), Is.EqualTo (output));
 		}
 
+		[TestCase ("\u008dAPPLICATION/XHTML+XML", TestName = "TestAnnotationXmlEncodingWithLeadingControl")]
+		[TestCase ("text/\u0019html", TestName = "TestAnnotationXmlEncodingWithEmbeddedControl")]
+		public void TestAnnotationXmlEncodingWithControlCharacter (string encoding)
+		{
+			var converter = new HtmlToHtml ();
+			var output = converter.Convert ("<math><annotation-xml encoding=\"" + encoding + "\"><style><foo></foo></style></annotation-xml></math>");
+			var tags = new List<string> ();
+
+			converter.HtmlTagCallback = (ctx, writer) => {
+				if (!ctx.IsEndTag)
+					tags.Add (ctx.TagName);
+				ctx.WriteTag (writer, true);
+			};
+
+			Assert.That (converter.Convert (output), Is.EqualTo (output));
+			Assert.That (tags, Is.EqualTo (new [] { "math", "annotation-xml", "style", "foo" }));
+		}
+
 		[Test]
 		public void TestFormattingPrototypeFallback ([Values (HtmlNoScriptHandling.ScriptingDisabled, HtmlNoScriptHandling.ScriptingEnabled)] HtmlNoScriptHandling mode)
 		{

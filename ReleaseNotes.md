@@ -1,5 +1,10 @@
 # Release Notes
 
+## Unreleased
+
+* Fixed `HtmlUtils.HtmlAttributeEncode` to replace illegal control characters with U+FFFD
+  instead of dropping them, so `HtmlToHtml` preserves how MathML content is parsed. (issue #1311)
+
 ## MimeKit 5.2.0 (2026-12-21)
 
 ### Security Fixes

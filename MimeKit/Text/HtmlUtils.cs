@@ -166,7 +166,8 @@ namespace MimeKit.Text {
 				case '>': output.Write ("&gt;"); break;
 				default:
 					if (c < 32 || (c >= 127 && c < 160)) {
-						// illegal control character
+						// Dropping controls can turn an annotation-xml encoding into an HTML integration point.
+						WriteNumericCharacterReference (output, 0xfffd);
 						break;
 					}
 

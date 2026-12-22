@@ -240,7 +240,7 @@ namespace UnitTests.Text {
 		[Test]
 		public void TestEncodeIllegalControlCharacters ()
 		{
-			const string attributeValue = "\"This contains some embedded control sequences ()\"";
+			const string attributeValue = "\"This contains some embedded control sequences (&#65533;&#65533;&#65533;)\"";
 			const string encoded = "This contains some embedded control sequences ()";
 			var text = "This contains some embedded control sequences (\x19\x80\x9F)";
 
