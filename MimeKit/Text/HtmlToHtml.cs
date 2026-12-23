@@ -698,6 +698,11 @@ namespace MimeKit.Text {
 						} else {
 							rawText = false;
 
+							// A remaining callback context can belong to implicitly closed formatting.
+							// Writing its end tag here could pop the foreign elements on reparse.
+							if (treeConstruction.CouldCloseReconstructedFormatting (tag.Id) && !stack.SuppressContent && stack.Peek (tag.Name) != null)
+								break;
+
 							if (fragment && headCtx != null) {
 								if (headTemplateDepth > 0) {
 									if (IsTemplate (tag))

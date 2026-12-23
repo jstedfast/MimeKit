@@ -1272,6 +1272,14 @@ namespace MimeKit.Text {
 
 		#region End tags
 
+		// Without recovery, a formatting end tag can have no match on our stack even though a
+		// browser reconstructed the element before entering SVG or MathML.
+		internal bool CouldCloseReconstructedFormatting (HtmlTagId id)
+		{
+			return !poppedThrough && tracker == null && EndTagDisposition == TagDisposition.Normal &&
+				id.IsFormattingElement () && IsInForeignContent;
+		}
+
 		/// <summary>
 		/// Update the stack of open elements for an end tag.
 		/// </summary>

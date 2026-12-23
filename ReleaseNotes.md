@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed `HtmlToHtml` writing unmatched formatting end tags that could cause browsers
+  to leave SVG or MathML content prematurely. (issue #1313)
 * Fixed `DkimSignatureValidationResult.ToAuthenticationMethodResult` splitting a Unicode
   character in the `header.b` prefix of a malformed DKIM signature. (issue #1312)
 * Fixed `HtmlUtils.HtmlAttributeEncode` to replace illegal control characters with U+FFFD

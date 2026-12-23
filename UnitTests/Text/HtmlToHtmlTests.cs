@@ -897,6 +897,31 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert (expected), Is.EqualTo (expected), "Convert again");
 		}
 
+		[TestCase ("<div><i>text</div>", "</i>")]
+		[TestCase ("<span><a>text</span>", "</a>")]
+		public void TestReconstructedFormattingEndTagInSvg (string prefix, string endTag)
+		{
+			const string title = "<title>sample</title>";
+			var input = prefix + "<svg>" + endTag + title;
+			var converter = new HtmlToHtml ();
+			var output = converter.Convert (input);
+
+			Assert.That (output, Is.EqualTo (prefix + "<svg>" + title));
+			Assert.That (converter.Convert (output), Is.EqualTo (output), "Convert again");
+
+			// A parser that reconstructs formatting should leave the title inside the SVG in the output.
+			converter.EnableFormattingRecovery = true;
+			Assert.That (converter.Convert (output), Is.EqualTo (output), "Reparse with recovery");
+			Assert.That (converter.Convert (input), Is.EqualTo (prefix + "<svg></svg>" + endTag + title));
+		}
+
+		[TestCase ("<span><a>text</span><svg><a>link</a></a></svg>", "<span><a>text</span><svg><a>link</a></svg>")]
+		[TestCase ("<div><em>text</div><math></em><mi>x</mi></math>", "<div><em>text</div><math><mi>x</mi></math>")]
+		public void TestForeignEndTagAfterImplicitClosure (string input, string expected)
+		{
+			Assert.That (new HtmlToHtml ().Convert (input), Is.EqualTo (expected));
+		}
+
 		[Test]
 		public void TestParagraphClosesAnchorBeforeSvg ([Values (false, true)] bool recover)
 		{
