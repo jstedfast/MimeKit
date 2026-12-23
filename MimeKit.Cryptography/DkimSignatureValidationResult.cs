@@ -367,8 +367,17 @@ namespace MimeKit.Cryptography {
 			if (SignatureAlgorithm.HasValue)
 				result.Properties.Add (new AuthenticationMethodProperty ("header", "a", GetAlgorithmName (SignatureAlgorithm.Value)));
 
-			if (!string.IsNullOrEmpty (Signature))
-				result.Properties.Add (new AuthenticationMethodProperty ("header", "b", Signature!.Length > 8 ? Signature.Substring (0, 8) : Signature));
+			var signature = Signature;
+
+			if (!string.IsNullOrEmpty (signature)) {
+				int length = 0;
+
+				// Malformed signatures can contain non-Base64 text. Never split a surrogate pair.
+				for (int i = 0; i < 8 && length < signature.Length; i++)
+					length += char.IsSurrogatePair (signature, length) ? 2 : 1;
+
+				result.Properties.Add (new AuthenticationMethodProperty ("header", "b", signature.Substring (0, length)));
+			}
 
 			return result;
 		}

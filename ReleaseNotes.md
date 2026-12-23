@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed `DkimSignatureValidationResult.ToAuthenticationMethodResult` splitting a Unicode
+  character in the `header.b` prefix of a malformed DKIM signature. (issue #1312)
 * Fixed `HtmlUtils.HtmlAttributeEncode` to replace illegal control characters with U+FFFD
   instead of dropping them, so `HtmlToHtml` preserves how MathML content is parsed. (issue #1311)
 

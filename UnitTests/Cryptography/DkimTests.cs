@@ -563,6 +563,20 @@ namespace UnitTests.Cryptography {
 			}
 		}
 
+		[TestCase ("abcdefg\U0001F600xyz", "abcdefg\U0001F600")]
+		[TestCase ("a\U0001F600bcdefgh", "a\U0001F600bcdefg")]
+		public async Task TestMalformedSignaturePrefix (string signature, string expected)
+		{
+			var verifier = new DkimVerifier (new MockDnsResolver ());
+			using var message = CreateMessage ();
+			var header = new Header (HeaderId.DkimSignature, "v=2; b=" + signature);
+
+			var result = await AssertResultAsync (verifier, message, header, DkimSignatureStatus.PermError, "Unrecognized DKIM-Signature version: v=2");
+			var authResult = result.ToAuthenticationMethodResult ();
+
+			Assert.That (authResult.Properties.Single (p => p.Property == "b").Value, Is.EqualTo (expected));
+		}
+
 		[TestCase ("t=123; x=bad; l=0", 123, null, null, 0)]
 		[TestCase ("t=bad; x=456; l=bad", null, 456, true, null)]
 		[TestCase ("t=123; x=122; l=-1", 123, null, null, null)]
