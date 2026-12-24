@@ -521,6 +521,32 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert (input), Is.EqualTo (input), "wrapper retained");
 		}
 
+		[TestCase ("<noscript>", "")]
+		[TestCase ("<noscript><noscript>", "")]
+		[TestCase ("<noscript><span><noscript>", "<span>")]
+		public void TestUnwrapNoScriptBetweenNestedAnchors (string wrappers, string retained)
+		{
+			// A second synthetic </a> would move the outer anchor across seven divs and the paragraph.
+			var prefix = "<a>" + Repeat ("<div>", 7) + "<p><a>";
+			var input = prefix + wrappers + "<a>link<p><svg></a>";
+			var expected = prefix + retained + "<a>link</a><p><svg></a>";
+			var converter = new HtmlToHtml ();
+
+			var output = converter.Convert (input);
+			Assert.That (output, Is.EqualTo (expected));
+			Assert.That (converter.Convert (output), Is.EqualTo (output), "Convert again");
+		}
+
+		[TestCase ("<a><noscript><a>one</noscript>two<svg></a>", "<a><a>one</a>two<svg>")]
+		[TestCase ("<a><div><noscript><a>one</noscript>two<svg></a>", "<a><div><a>one</a>two<svg></svg></a>")]
+		public void TestUnwrapNoScriptClosesNestedAnchor (string input, string expected)
+		{
+			var converter = new HtmlToHtml ();
+
+			Assert.That (converter.Convert (input), Is.EqualTo (expected));
+			Assert.That (converter.Convert (expected), Is.EqualTo (expected), "Convert again");
+		}
+
 		[Test]
 		public void TestNoScriptUnwrapClosesAnchorAfterSevenBlocks ()
 		{

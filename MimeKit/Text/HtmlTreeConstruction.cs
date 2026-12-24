@@ -1071,12 +1071,19 @@ namespace MimeKit.Text {
 					return;
 				}
 
-				// Approximates the adoption agency algorithm being run for a nested <a>: when there is no
-				// special element above the open <a>, the open <a> gets popped.
+				// A nested anchor closes the previous one if no retained special element separates them.
+				// TopListItemStop covers all retained special elements except address, div and p.
 				index = stack.IndexOf (HtmlTagId.A);
 
-				if (index >= 0 && stack.TopSpecial < index)
-					PopThrough (index);
+				if (index >= 0) {
+					if (stack.TopSpecial < index) {
+						PopThrough (index);
+					} else if (UnwrapNoScript && stack.TopListItemStop < index &&
+						Max (stack.IndexOf (HtmlTagId.Address), stack.IndexOf (HtmlTagId.Div), stack.IndexOf (HtmlTagId.P)) < index) {
+						// Keep the omitted noscript wrappers open for their own end tags.
+						ProcessFormattingEndTag (id);
+					}
+				}
 
 				PushHtml (tag);
 				return;

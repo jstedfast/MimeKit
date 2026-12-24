@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed `HtmlToHtml` writing extra anchor end tags when unwrapping `noscript`
+  between nested links, which could change the output on a second conversion. (issue #1314)
 * Fixed `HtmlToHtml` writing unmatched formatting end tags that could cause browsers
   to leave SVG or MathML content prematurely. (issue #1313)
 * Fixed `DkimSignatureValidationResult.ToAuthenticationMethodResult` splitting a Unicode
