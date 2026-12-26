@@ -302,65 +302,59 @@ namespace MimeKit.Cryptography {
 			return DkimSignatureStatus.Pass;
 		}
 
-		static bool IsWhiteSpace (char c)
-		{
-			return c == ' ' || c == '\t';
-		}
-
-		static bool IsAlpha (char c)
+		static bool IsAlpha (byte c)
 		{
 			return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 		}
 
-		static bool IsTagNameChar (char c)
+		static bool IsTagNameChar (byte c)
 		{
 			return IsAlpha (c) || (c >= '0' && c <= '9') || c == '_';
 		}
 
-		internal static Dictionary<string, string> ParseParameterTags (HeaderId header, string signature)
+		// Parse RFC 6376 tag lists directly from the wire, without RFC 2047 decoding.
+		internal static Dictionary<string, string> ParseParameterTags (HeaderId header, ReadOnlySpan<byte> signature)
 		{
 			var parameters = new Dictionary<string, string> ();
-			var value = new StringBuilder ();
+			using var token = new ByteArrayBuilder (64);
 			int index = 0;
 
 			while (index < signature.Length) {
-				while (index < signature.Length && IsWhiteSpace (signature[index]))
+				while (index < signature.Length && signature[index].IsWhitespace ())
 					index++;
 
 				if (index >= signature.Length)
 					break;
 
-				if (signature[index] == ';' || !IsAlpha (signature[index]))
+				if (!IsAlpha (signature[index]))
 					throw new FormatException (string.Format ("Malformed {0} value.", header.ToHeaderName ()));
-
-				int startIndex = index++;
 
 				// tag-name = ALPHA *ALNUMPUNC (rfc6376, section 3.2)
+				token.Clear ();
 				while (index < signature.Length && IsTagNameChar (signature[index]))
+					token.Append (signature[index++]);
+
+				var name = Encoding.ASCII.GetString (token.GetBuffer (), 0, token.Length);
+
+				while (index < signature.Length && signature[index].IsWhitespace ())
 					index++;
 
-				var name = signature.Substring (startIndex, index - startIndex);
-
-				while (index < signature.Length && IsWhiteSpace (signature[index]))
-					index++;
-
-				if (index >= signature.Length || signature[index] != '=')
+				if (index >= signature.Length || signature[index] != (byte) '=')
 					throw new FormatException (string.Format ("Malformed {0} value.", header.ToHeaderName ()));
 
-				// skip over '=' and clear value buffer
-				value.Length = 0;
+				token.Clear ();
 				index++;
 
-				while (index < signature.Length && signature[index] != ';') {
-					if (!IsWhiteSpace (signature[index]))
-						value.Append (signature[index]);
+				while (index < signature.Length && signature[index] != (byte) ';') {
+					if (!signature[index].IsWhitespace ())
+						token.Append (signature[index]);
 					index++;
 				}
 
 				if (parameters.ContainsKey (name))
 					throw new FormatException (string.Format ("Malformed {0} value: duplicate parameter '{1}'.", header.ToHeaderName (), name));
 
-				parameters.Add (name, value.ToString ());
+				parameters.Add (name, Encoding.UTF8.GetString (token.GetBuffer (), 0, token.Length));
 
 				// skip over ';'
 				index++;
@@ -374,7 +368,7 @@ namespace MimeKit.Cryptography {
 			public long? Value;
 			bool seen;
 
-			public void Read (ReadOnlySpan<char> digits, int maxDigits)
+			public void Read (ReadOnlySpan<byte> digits, int maxDigits)
 			{
 				Value = null;
 
@@ -387,7 +381,7 @@ namespace MimeKit.Cryptography {
 
 				long number = 0;
 
-				foreach (char c in digits) {
+				foreach (byte c in digits) {
 					int digit = c - '0';
 
 					if ((uint) digit > 9 || number > (long.MaxValue - digit) / 10)
@@ -408,34 +402,48 @@ namespace MimeKit.Cryptography {
 			}
 		}
 
+		static ReadOnlySpan<byte> TrimWhiteSpace (ReadOnlySpan<byte> text)
+		{
+			int start = 0, end = text.Length;
+
+			while (start < end && text[start].IsWhitespace ())
+				start++;
+
+			while (end > start && text[end - 1].IsWhitespace ())
+				end--;
+
+			return text.Slice (start, end - start);
+		}
+
 		// The verification parser removes whitespace even within tag values and stops at the
 		// first syntax error. Neither behavior should turn malformed or duplicate evidence into
 		// a timestamp or hide an independently usable tag elsewhere in the signature.
-		internal static void ReadSignatureDiagnostics (string signature, out DateTimeOffset? created, out DateTimeOffset? expires, out int? limit)
+		internal static void ReadSignatureDiagnostics (ReadOnlySpan<byte> signature, out DateTimeOffset? created, out DateTimeOffset? expires, out int? limit)
 		{
 			NumericTag creation = default, expiration = default, length = default;
-			var remaining = signature.AsSpan ();
-			var wsp = " \t".AsSpan ();
 
-			while (!remaining.IsEmpty) {
-				int end = remaining.IndexOf (';');
-				var tag = (end == -1 ? remaining : remaining.Slice (0, end)).Trim (wsp);
-				int equals = tag.IndexOf ('=');
+			while (!signature.IsEmpty) {
+				int end = signature.IndexOf ((byte) ';');
+				var tag = end == -1 ? signature : signature.Slice (0, end);
+				int equals = tag.IndexOf ((byte) '=');
 
-				if (equals != -1 && tag.Slice (0, equals).TrimEnd (wsp).Length == 1) {
-					var digits = tag.Slice (equals + 1).TrimStart (wsp);
+				signature = end == -1 ? default : signature.Slice (end + 1);
 
-					switch (tag[0]) {
-					case 't': creation.Read (digits, 12); break;
-					case 'x': expiration.Read (digits, 12); break;
-					case 'l': length.Read (digits, 76); break;
-					}
+				if (equals == -1)
+					continue;
+
+				var name = TrimWhiteSpace (tag.Slice (0, equals));
+
+				if (name.Length != 1)
+					continue;
+
+				var digits = TrimWhiteSpace (tag.Slice (equals + 1));
+
+				switch (name[0]) {
+				case (byte) 't': creation.Read (digits, 12); break;
+				case (byte) 'x': expiration.Read (digits, 12); break;
+				case (byte) 'l': length.Read (digits, 76); break;
 				}
-
-				if (end == -1)
-					break;
-
-				remaining = remaining.Slice (end + 1);
 			}
 
 			created = creation.ToTimestamp ();

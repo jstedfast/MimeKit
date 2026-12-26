@@ -32,7 +32,7 @@ using MimeKit.Cryptography;
 using MimeKit.Fuzzing.Helpers;
 
 namespace MimeKit.Fuzzing.Targets {
-	// Feeds the input (as UTF-8) to the parsers for everything the DKIM, ARC and DMARC verifiers get from DNS or
+	// Feeds the input to the parsers for everything the DKIM, ARC and DMARC verifiers get from DNS or
 	// from signature headers: DKIM public key records, DMARC policy records, tag=value lists, DKIM signature tags
 	// and domain names. These parsers process data published by whoever controls the sending domain, so they
 	// must never throw, and the values they produce must be self-consistent.
@@ -53,7 +53,7 @@ namespace MimeKit.Fuzzing.Targets {
 			CheckDkimPublicKeyRecord (text);
 			CheckDmarcRecord (text);
 			CheckTagValueList (text);
-			CheckParameterTags (text);
+			CheckParameterTags (data);
 
 			// Domain names are a single line, so also try each of the first few lines on its own.
 			CheckDomainName (text);
@@ -201,18 +201,18 @@ namespace MimeKit.Fuzzing.Targets {
 
 		// The DKIM-Signature and ARC-* header values are parsed with ParseParameterTags, which may only fail with a
 		// FormatException (which the verifiers turn into a PermError).
-		static void CheckParameterTags (string text)
+		static void CheckParameterTags (ReadOnlySpan<byte> data)
 		{
 			Dictionary<string, string> parameters;
 
 			try {
-				parameters = DkimVerifierBase.ParseParameterTags (HeaderId.DkimSignature, text);
+				parameters = DkimVerifierBase.ParseParameterTags (HeaderId.DkimSignature, data);
 			} catch (FormatException) {
 				return;
 			}
 
 			foreach (var parameter in parameters)
-				Fuzz.Check (parameter.Value.IndexOfAny (new[] { ' ', '\t', ';' }) == -1, $"ParseParameterTags returned an unfolded value: \"{Fuzz.Escape (parameter.Value)}\"");
+				Fuzz.Check (parameter.Value.IndexOfAny (new[] { ' ', '\t', '\r', '\n', ';' }) == -1, $"ParseParameterTags returned whitespace or a delimiter: \"{Fuzz.Escape (parameter.Value)}\"");
 
 			try {
 				DkimVerifierBase.ValidateCommonParameters ("DKIM-Signature", parameters, out _, out _, out _, out _, out _);

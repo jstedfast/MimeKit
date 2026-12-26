@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed DKIM and ARC verification to parse signature tags directly from raw
+  header bytes without decoding RFC 2047 encoded words.
 * Fixed `HtmlToHtml` writing extra anchor end tags when unwrapping `noscript`
   between nested links, which could change the output on a second conversion. (issue #1314)
 * Fixed `HtmlToHtml` writing unmatched formatting end tags that could cause browsers

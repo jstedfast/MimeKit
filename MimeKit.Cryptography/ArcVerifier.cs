@@ -501,7 +501,7 @@ namespace MimeKit.Cryptography {
 				var parameters = set.ArcMessageSignatureParameters!;
 				var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds ();
 
-				ReadSignatureDiagnostics (result.Header.Value, out var created, out var expires, out _);
+				ReadSignatureDiagnostics (result.Header.RawValue, out var created, out var expires, out _);
 
 				result.CreationTimestamp = created;
 				result.ExpirationTimestamp = expires;
@@ -593,7 +593,7 @@ namespace MimeKit.Cryptography {
 			string d, s, q, b;
 
 			try {
-				ReadSignatureDiagnostics (result.Header.Value, out var created, out _, out _);
+				ReadSignatureDiagnostics (result.Header.RawValue, out var created, out _, out _);
 
 				result.CreationTimestamp = created;
 
@@ -728,7 +728,7 @@ namespace MimeKit.Cryptography {
 				case HeaderId.ArcMessageSignature:
 				case HeaderId.ArcSeal:
 					try {
-						parameters = ParseParameterTags (header.Id, header.Value);
+						parameters = ParseParameterTags (header.Id, header.RawValue);
 					} catch {
 						if (throwOnError)
 							throw;

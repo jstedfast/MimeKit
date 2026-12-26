@@ -94,6 +94,28 @@ namespace UnitTests.Cryptography {
 			return MimeMessage.Load (stream);
 		}
 
+		[Test]
+		public async Task TestEncodedWordInSignatureTimestamps ()
+		{
+			const string tags = "i=1; a=rsa-sha256; d=example.org; s=test;\r\n\tt= =?us-ascii?Q?123?=; b=AAAA";
+			var verifier = new ArcVerifier (new MockDnsResolver ());
+			using var message = new MimeMessage ();
+
+			Assert.That (Header.TryParse ("ARC-Seal: cv=none; " + tags, out var seal), Is.True);
+			Assert.That (Header.TryParse ("ARC-Message-Signature: h=from; bh=AAAA; " + tags, out var ams), Is.True);
+			message.Headers.Add (seal);
+			message.Headers.Add (ams);
+			message.Headers.Add (HeaderId.ArcAuthenticationResults, "i=1; example.org; none");
+
+			foreach (var result in new[] { verifier.Verify (message), await verifier.VerifyAsync (message) }) {
+				Assert.That (result.Chain, Is.EqualTo (ArcSignatureValidationResult.Fail));
+				Assert.That (result.MessageSignature.CreationTimestamp, Is.Null);
+				Assert.That (result.MessageSignature.Exception, Is.InstanceOf<FormatException> ());
+				Assert.That (result.Seals[0].CreationTimestamp, Is.Null);
+				Assert.That (result.Seals[0].Exception, Is.InstanceOf<FormatException> ());
+			}
+		}
+
 		[TestCase ("x=200; ", 200L, true)]
 		[TestCase ("x=4102444800; ", 4102444800L, false)]
 		[TestCase ("", null, false)]

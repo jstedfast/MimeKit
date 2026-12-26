@@ -563,6 +563,22 @@ namespace UnitTests.Cryptography {
 			}
 		}
 
+		[Test]
+		public async Task TestVerifyEncodedWordInSignature ()
+		{
+			using var message = CreateSignedMessage (out var dkim);
+			var verifier = new DkimVerifier (new DummyDnsResolver (DkimKeys.Public));
+			var raw = Encoding.ASCII.GetString (dkim.RawValue);
+			int start = raw.LastIndexOf ("b=", StringComparison.Ordinal) + 2;
+			dkim.SetRawValue (Encoding.ASCII.GetBytes (raw.Substring (0, start) + "\r\n\t=?us-ascii?Q?AAAA?=\r\n"));
+
+			foreach (var result in new[] { verifier.Verify (message, dkim), await verifier.VerifyAsync (message, dkim) }) {
+				AssertPermError (result, "Encoded signature");
+				Assert.That (result.CryptographicValidity, Is.EqualTo (DkimCryptographicValidity.NotVerified));
+				Assert.That (result.BodyLengthLimit, Is.Null);
+			}
+		}
+
 		[TestCase ("abcdefg\U0001F600xyz", "abcdefg\U0001F600")]
 		[TestCase ("a\U0001F600bcdefgh", "a\U0001F600bcdefg")]
 		public async Task TestMalformedSignaturePrefix (string signature, string expected)
@@ -579,14 +595,18 @@ namespace UnitTests.Cryptography {
 
 		[TestCase ("t=123; x=bad; l=0", 123, null, null, 0)]
 		[TestCase ("t=bad; x=456; l=bad", null, 456, true, null)]
+		[TestCase ("t= =?us-ascii?Q?123?=; x=456; l=1", null, 456, true, 1)]
+		[TestCase ("t=123; x= =?us-ascii?Q?456?=; l= =?us-ascii?Q?1?=", 123, null, null, null)]
 		[TestCase ("t=123; x=122; l=-1", 123, null, null, null)]
 		[TestCase ("t=12 3; x=9223372036854775807; l=2147483648", null, null, null, null)]
+		[TestCase ("t\r\n\t= 123;\r\n x=\r\n\t456; l=1\r\n 2", 123, 456, true, null)]
 		[TestCase ("t=0000000000001; x=253402300800", null, null, null, null)]
 		[TestCase ("t=123; t=123; malformed; x=456; l=1", null, 456, true, 1)]
 		public void TestIndependentTagDiagnostics (string tags, int? created, int? expires, bool? expired, int? limit)
 		{
 			using var message = CreateMessage ();
-			var header = new Header (HeaderId.DkimSignature, tags);
+			// Parse the wire value so formatting a new header does not remove whitespace inside malformed tags.
+			Assert.That (Header.TryParse ("DKIM-Signature: " + tags, out var header), Is.True);
 			var result = new DkimVerifier (new MockDnsResolver ()).Verify (message, header);
 
 			Assert.That (result.Status, Is.EqualTo (DkimSignatureStatus.PermError));
@@ -982,7 +1002,7 @@ namespace UnitTests.Cryptography {
 		[Test]
 		public void TestDkimParameterParsingDefaults ()
 		{
-			var parameters = DkimVerifierBase.ParseParameterTags (HeaderId.DkimSignature, " a = rsa-sha256 ; d=example.com; s=selector; h=from; bh=abc; b=def;   ");
+			var parameters = DkimVerifierBase.ParseParameterTags (HeaderId.DkimSignature, " a = rsa-sha256 ; d=example.com; s=selector; h=from; bh=abc; b=def;   "u8);
 
 			DkimVerifierBase.ValidateCommonSignatureParameters ("DKIM-Signature", parameters, out var algorithm, out var headerAlgorithm,
 				out var bodyAlgorithm, out var domain, out var selector, out var queryMethod, out var headers, out var bodyHash, out var signature, out var maxLength);
@@ -1009,7 +1029,7 @@ namespace UnitTests.Cryptography {
 		[Test]
 		public void TestDkimParameterParsingTagNames ()
 		{
-			var parameters = DkimVerifierBase.ParseParameterTags (HeaderId.DkimSignature, "v=1;\tx_2 \t= 1 2 ;Ab9=c");
+			var parameters = DkimVerifierBase.ParseParameterTags (HeaderId.DkimSignature, "v=1;\tx_2 \t= 1 2 ;Ab9=c"u8);
 
 			Assert.That (parameters, Has.Count.EqualTo (3));
 			Assert.That (parameters["v"], Is.EqualTo ("1"));
@@ -1026,7 +1046,7 @@ namespace UnitTests.Cryptography {
 		[TestCase ("v=1; d=example.com; s ", TestName = "TestDkimParameterParsingTrailingTagWithoutEqualsAndWhiteSpace")]
 		public void TestDkimParameterParsingInvalidTagName (string value)
 		{
-			var ex = Assert.Throws<FormatException> (() => DkimVerifierBase.ParseParameterTags (HeaderId.DkimSignature, value));
+			var ex = Assert.Throws<FormatException> (() => DkimVerifierBase.ParseParameterTags (HeaderId.DkimSignature, Encoding.UTF8.GetBytes (value)));
 
 			Assert.That (ex.Message, Is.EqualTo ("Malformed DKIM-Signature value."));
 		}

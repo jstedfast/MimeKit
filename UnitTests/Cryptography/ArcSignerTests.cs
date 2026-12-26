@@ -163,9 +163,9 @@ namespace UnitTests.Cryptography {
 			Assert.ThrowsAsync<ArgumentNullException> (async () => await signer.SignAsync (options, message, (IList<string>) null));
 		}
 
-		static void AssertHeadersEqual (string description, HeaderId id, string expected, string actual)
+		static void AssertHeadersEqual (string description, HeaderId id, string expected, byte[] actual)
 		{
-			var expectedTags = DkimVerifierBase.ParseParameterTags (id, expected);
+			var expectedTags = DkimVerifierBase.ParseParameterTags (id, Encoding.UTF8.GetBytes (expected));
 			var actualTags = DkimVerifierBase.ParseParameterTags (id, actual);
 
 			Assert.That (actualTags.Count, Is.EqualTo (expectedTags.Count), $"{id.ToHeaderName ()} parameter counts do not match");
@@ -203,12 +203,12 @@ namespace UnitTests.Cryptography {
 				index = message.Headers.IndexOf (HeaderId.ArcMessageSignature);
 				Assert.That (index, Is.EqualTo (1), "IndexOf ARC-Message-Signature header");
 				header = message.Headers[index];
-				AssertHeadersEqual (description, HeaderId.ArcMessageSignature, ams, header.Value);
+				AssertHeadersEqual (description, HeaderId.ArcMessageSignature, ams, header.RawValue);
 
 				index = message.Headers.IndexOf (HeaderId.ArcSeal);
 				Assert.That (index, Is.EqualTo (0), "IndexOf ARC-Seal header");
 				header = message.Headers[index];
-				AssertHeadersEqual (description, HeaderId.ArcSeal, seal, header.Value);
+				AssertHeadersEqual (description, HeaderId.ArcSeal, seal, header.RawValue);
 
 				var expected = ArcSignatureValidationResult.Pass;
 				if (header.Value.Contains ("cv=fail;"))

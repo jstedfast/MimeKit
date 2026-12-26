@@ -188,7 +188,7 @@ namespace MimeKit.Cryptography {
 			var dkimSignature = result.Header!;
 
 			try {
-				var value = dkimSignature.Value;
+				var value = dkimSignature.RawValue;
 
 				ReadSignatureDiagnostics (value, out var created, out var expires, out var limit);
 
