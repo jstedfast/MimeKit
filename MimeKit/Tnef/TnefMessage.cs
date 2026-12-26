@@ -321,7 +321,8 @@ namespace MimeKit.Tnef {
 		/// <para>Converts the TNEF message to a <see cref="MimeMessage"/>.</para>
 		/// <para>If the message has a <see cref="TnefPropertyId.MimeSkeleton"/> property, the MIME structure and headers
 		/// are taken from the skeleton and its empty parts are filled in with the message's bodies and attachments. If the
-		/// skeleton cannot be parsed or does not match the message's bodies and attachments, it is discarded and a
+		/// skeleton cannot be parsed, exceeds the MIME nesting depth limit when combined with its enclosing messages,
+		/// or does not match the message's bodies and attachments, it is discarded and a
 		/// <see cref="TnefConversionLossKind.InvalidMimeSkeleton"/> loss is reported.</para>
 		/// <para>Otherwise, the MIME message is built from the message's properties:</para>
 		/// <list type="bullet">

@@ -1030,6 +1030,82 @@ X-Exchange-MIME-Skeleton-Content-Id: <embedded@example.com>
 			}
 		}
 
+		static string CreateNestedSkeleton (int depth, string leaf)
+		{
+			var skeleton = new StringBuilder ("Subject: Embedded skeleton\r\n");
+
+			for (int i = 0; i < depth; i++)
+				skeleton.Append ($"Content-Type: multipart/mixed; boundary=b{i}\r\n\r\n--b{i}\r\n");
+
+			skeleton.Append (leaf);
+
+			for (int i = depth - 1; i >= 0; i--)
+				skeleton.Append ($"--b{i}--\r\n");
+
+			return skeleton.ToString ();
+		}
+
+		[TestCase (0, true)]
+		[TestCase (1, true)]
+		[TestCase (1, false)]
+		public void TestEmbeddedMimeSkeletonSharesDepthLimit (int excess, bool useOuterSkeleton)
+		{
+			// Each enclosing multipart and message/rfc822 pair consumes two levels.
+			int depth = ParserOptions.Default.MaxMimeDepth - 4 + excess;
+			var skeleton = CreateNestedSkeleton (depth, "Content-Type: text/plain\r\n\r\n");
+			var embedded = CreateSkeletonMessage (skeleton, false);
+			var middle = CreateSkeletonMessage (EmbeddedSkeleton, false);
+			var builder = useOuterSkeleton ? CreateSkeletonMessage (EmbeddedSkeleton, false) : new TnefBuilder ().WriteTnefVersion ();
+
+			AddEmbeddedMessage (middle, "Embedded", "embedded@example.com", embedded.ToArray ());
+			AddEmbeddedMessage (builder, "Middle", "embedded@example.com", middle.ToArray ());
+
+			using var result = Convert (builder, new TnefConversionOptions { ConvertEmbeddedMessages = !useOuterSkeleton });
+			var mixed = (Multipart) result.Message.Body;
+			var parent = ((MessagePart) mixed[useOuterSkeleton ? 1 : 0]).Message;
+			var message = ((MessagePart) ((Multipart) parent.Body)[1]).Message;
+
+			if (useOuterSkeleton)
+				Assert.That (result.Message.Subject, Is.EqualTo ("Skeleton subject"));
+
+			Assert.That (parent.Subject, Is.EqualTo ("Skeleton subject"));
+
+			if (excess == 0) {
+				Assert.That (result.Losses, Is.Empty);
+				Assert.That (message.Subject, Is.EqualTo ("Embedded skeleton"));
+			} else {
+				Assert.That (result.Losses.Select (loss => loss.Kind), Is.EqualTo (new[] { TnefConversionLossKind.InvalidMimeSkeleton }));
+				Assert.That (message.Subject, Is.EqualTo ("Property subject"));
+			}
+
+			var body = message.Body;
+			int actualDepth = 0;
+
+			while (body is Multipart multipart) {
+				body = multipart[0];
+				actualDepth++;
+			}
+
+			Assert.That (actualDepth, Is.EqualTo (excess == 0 ? depth : 0));
+			Assert.That (((TextPart) body).Text, Is.EqualTo ("Hello from the body property"));
+		}
+
+		[Test]
+		public void TestMimeSkeletonPreservesAttachmentWhenEmbeddedBodyCannotFit ()
+		{
+			const string leaf = "Content-Type: message/rfc822\r\nContent-Id: <embedded@example.com>\r\n\r\n";
+			var builder = CreateSkeletonMessage (CreateNestedSkeleton (ParserOptions.Default.MaxMimeDepth - 1, leaf), false);
+			var embedded = new TnefBuilder ().WriteTnefVersion ();
+
+			// The embedded body would need a multipart/mixed at a depth that only allows a leaf.
+			AddAttachment (embedded, AttachmentProperties ("file.txt"), new byte[] { 42 });
+			AddEmbeddedMessage (builder, "Embedded", "embedded@example.com", embedded.ToArray ());
+
+			using var result = Convert (builder);
+			AssertSkeletonFallback (result);
+			Assert.That (((Multipart) result.Message.Body)[1], Is.InstanceOf<TnefPart> ());
+		}
+
 		[Test]
 		public void TestMimeSkeletonEmbeddedMessageThatIsNotAnEmbeddedMessageFallsBackToProperties ()
 		{

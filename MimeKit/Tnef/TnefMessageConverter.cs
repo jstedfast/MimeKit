@@ -101,7 +101,7 @@ namespace MimeKit.Tnef {
 		readonly TnefConversionOptions options;
 		readonly Encoding fallbackEncoding;
 		readonly TnefMessage tnef;
-		readonly bool embedded;
+		readonly int mimeDepth;
 		HtmlReferences? htmlReferences;
 		HashSet<MimeEntity>? displayedImages;
 		MemoryBlockStream? decodedRtf;
@@ -118,14 +118,14 @@ namespace MimeKit.Tnef {
 			Html
 		}
 
-		TnefMessageConverter (TnefMessage tnef, TnefConversionOptions options, List<TnefConversionLoss> losses, bool embedded, CancellationToken cancellationToken)
+		TnefMessageConverter (TnefMessage tnef, TnefConversionOptions options, List<TnefConversionLoss> losses, int mimeDepth, CancellationToken cancellationToken)
 		{
 			// [MS-OXTNEF] 2.3.3.2: the message codepage (attOemCodepage, else PidTagInternetCodepage, else the default)
 			// is the codepage of the non-Unicode (PtypString8) strings in the stream, so it is also the best guess for
 			// an 8-bit body that does not declare a charset.
 			fallbackEncoding = CharsetUtils.GetEncodingOrDefault (tnef.Codepage, TnefReader.DefaultEncoding);
 			this.cancellationToken = cancellationToken;
-			this.embedded = embedded;
+			this.mimeDepth = mimeDepth;
 			this.options = options;
 			this.losses = losses;
 			this.tnef = tnef;
@@ -134,7 +134,7 @@ namespace MimeKit.Tnef {
 		public static TnefConversionResult Convert (TnefMessage tnef, TnefConversionOptions options, CancellationToken cancellationToken)
 		{
 			var losses = new List<TnefConversionLoss> ();
-			var message = new TnefMessageConverter (tnef, options, losses, false, cancellationToken).Convert ();
+			var message = new TnefMessageConverter (tnef, options, losses, 0, cancellationToken).Convert ();
 
 			return new TnefConversionResult (message, losses.AsReadOnly ());
 		}
@@ -1205,9 +1205,30 @@ namespace MimeKit.Tnef {
 				entity.ContentBase = contentBase;
 		}
 
-		MimeMessage? ConvertEmbeddedMessage (TnefAttachment attachment, string label)
+		bool ExceedsMimeDepth (MimeMessage message, int depth)
+		{
+			var remaining = ParserOptions.Default.MaxMimeDepth - depth;
+			using var iter = new MimeIterator (message);
+
+			while (iter.MoveNext ()) {
+				cancellationToken.ThrowIfCancellationRequested ();
+
+				// As in MimeReader, only leaf parts are allowed at MaxMimeDepth.
+				if (iter.Depth >= remaining && (iter.Current is Multipart || iter.Current is MessagePart))
+					return true;
+			}
+
+			return false;
+		}
+
+		MimeMessage? ConvertEmbeddedMessage (TnefAttachment attachment, string label, int depth)
 		{
 			TnefMessage embeddedMessage;
+
+			if (depth > ParserOptions.Default.MaxMimeDepth) {
+				AddLoss (TnefConversionLossKind.InvalidEmbeddedMessage, $"The embedded message in attachment {label} exceeds the MIME nesting depth limit.");
+				return null;
+			}
 
 			// An afEmbeddedMessage attachment ([MS-OXCMSG] 2.2.2.9) carries its message in PidTagAttachDataObject
 			// ([MS-OXCMSG] 2.2.2.8) as a nested TNEF stream ([MS-OXTNEF] 2.1.3.4). Its losses are reported in the same
@@ -1219,8 +1240,26 @@ namespace MimeKit.Tnef {
 				return null;
 			}
 
+			int lossCount = losses.Count;
+			MimeMessage message;
+
 			using (embeddedMessage)
-				return new TnefMessageConverter (embeddedMessage, options, losses, true, cancellationToken).Convert ();
+				message = new TnefMessageConverter (embeddedMessage, options, losses, depth, cancellationToken).Convert ();
+
+			// The property fallback can add up to three wrappers (mixed, related, alternative).
+			// Only near the limit can these put the generated body beyond the permitted depth.
+			try {
+				if (depth <= ParserOptions.Default.MaxMimeDepth - 3 || !ExceedsMimeDepth (message, depth))
+					return message;
+			} catch {
+				message.Dispose ();
+				throw;
+			}
+
+			message.Dispose ();
+			losses.RemoveRange (lossCount, losses.Count - lossCount);
+			AddLoss (TnefConversionLossKind.InvalidEmbeddedMessage, $"The embedded message in attachment {label} exceeds the MIME nesting depth limit.");
+			return null;
 		}
 
 		MimeEntity CreateEmbeddedMessageAttachment (TnefAttachment attachment, string label)
@@ -1231,8 +1270,8 @@ namespace MimeKit.Tnef {
 				// [MS-OXCMAIL] 2.1.3.4.5: an embedded message becomes a message/rfc822 part. That section says that
 				// no other headers SHOULD be generated for it; this converter deliberately keeps the attachment's
 				// Content-Disposition, file name and Content-Id so that they survive a round trip and stay visible to
-				// mail clients.
-				var message = ConvertEmbeddedMessage (attachment, label);
+				// mail clients. Embedded messages are direct children of multipart/mixed, never inline.
+				var message = ConvertEmbeddedMessage (attachment, label, mimeDepth + 2);
 
 				if (message != null) {
 					entity = new MessagePart { Message = message };
@@ -1748,7 +1787,7 @@ namespace MimeKit.Tnef {
 			if (field.StartsWith ("Content-", StringComparison.OrdinalIgnoreCase) || field.Equals ("MIME-Version", StringComparison.OrdinalIgnoreCase))
 				return true;
 
-			if (embedded)
+			if (mimeDepth > 0)
 				return false;
 
 			foreach (var prefix in ExchangeInternalHeaderPrefixes) {
@@ -2054,21 +2093,31 @@ namespace MimeKit.Tnef {
 		// Not handled: for S/MIME, the skeleton holds only the root part's headers and the content lives in an
 		// attachment. Such a skeleton fails the "every attachment is consumed" check, so it falls back to the
 		// property path.
-		string? FillSkeleton (MimeEntity entity, SkeletonContext context)
+		string? FillSkeleton (MimeMessage message, SkeletonContext context)
 		{
-			cancellationToken.ThrowIfCancellationRequested ();
+			var iter = new MimeIterator (message);
 
-			if (entity is Multipart multipart) {
-				foreach (var child in multipart) {
-					var reason = FillSkeleton (child, context);
+			foreach (var entity in iter) {
+				cancellationToken.ThrowIfCancellationRequested ();
 
-					if (reason != null)
-						return reason;
-				}
+				if (entity is Multipart)
+					continue;
 
-				return null;
+				// An attached message has its own bodies and attachments, not the enclosing skeleton's.
+				if (entity is MessagePart)
+					iter.SkipChildren ();
+
+				var reason = FillSkeletonLeaf (entity, context, mimeDepth + iter.Depth);
+
+				if (reason != null)
+					return reason;
 			}
 
+			return null;
+		}
+
+		string? FillSkeletonLeaf (MimeEntity entity, SkeletonContext context, int depth)
+		{
 			var id = TakeSkeletonContentId (entity);
 			TnefAttachment? attachment = null;
 
@@ -2086,7 +2135,7 @@ namespace MimeKit.Tnef {
 
 				// The skeleton's structure is message/rfc822 here, so the embedded message is always converted,
 				// whatever TnefConversionOptions.ConvertEmbeddedMessages says.
-				var message = ConvertEmbeddedMessage (attachment, label);
+				var message = ConvertEmbeddedMessage (attachment, label, depth + 1);
 
 				if (message is null)
 					return $"the embedded message in attachment {label} could not be loaded";
@@ -2143,10 +2192,13 @@ namespace MimeKit.Tnef {
 
 				if (message.Body is null) {
 					reason = "it does not have a body";
+				} else if (mimeDepth > 0 && ExceedsMimeDepth (message, mimeDepth)) {
+					// Each skeleton is parsed independently, but the assembled MIME tree shares one depth limit.
+					reason = "it exceeds the MIME nesting depth limit";
 				} else {
 					var context = new SkeletonContext (tnef, rtfBody);
 
-					reason = FillSkeleton (message.Body, context);
+					reason = FillSkeleton (message, context);
 
 					if (reason is null) {
 						for (int i = 0; i < tnef.Attachments.Count; i++) {

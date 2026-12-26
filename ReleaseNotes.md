@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed a stack overflow in `TnefMessage.ConvertToMime` when converting deeply
+  nested MIME skeletons in embedded messages.
 * Fixed DKIM and ARC verification to parse signature tags directly from raw
   header bytes without decoding RFC 2047 encoded words.
 * Fixed `HtmlToHtml` writing extra anchor end tags when unwrapping `noscript`
