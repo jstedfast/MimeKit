@@ -1,6 +1,8 @@
 # Release Notes
 
-## Unreleased
+## MimeKit 5.2.1 (2026-12-28)
+
+### Security Fixes
 
 * Fixed `WindowsSecureMimeContext` accepting detached S/MIME signatures with embedded
   content, which could authenticate a message after an attacker removed its beginning.
@@ -8,6 +10,9 @@
   nested MIME skeletons in embedded messages.
 * Fixed DKIM and ARC verification to parse signature tags directly from raw
   header bytes without decoding RFC 2047 encoded words.
+
+### Bug Fixes
+
 * Fixed `HtmlToHtml` writing extra anchor end tags when unwrapping `noscript`
   between nested links, which could change the output on a second conversion. (issue #1314)
 * Fixed `HtmlToHtml` writing unmatched formatting end tags that could cause browsers
