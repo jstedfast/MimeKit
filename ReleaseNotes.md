@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+* Fixed `WindowsSecureMimeContext` accepting detached S/MIME signatures with embedded
+  content, which could authenticate a message after an attacker removed its beginning.
 * Fixed a stack overflow in `TnefMessage.ConvertToMime` when converting deeply
   nested MIME skeletons in embedded messages.
 * Fixed DKIM and ARC verification to parse signature tags directly from raw

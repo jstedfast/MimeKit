@@ -978,6 +978,22 @@ namespace MimeKit.Cryptography {
 			return new DigitalSignatureCollection (signatures);
 		}
 
+		static SignedCms DecodeDetachedSignature (ContentInfo contentInfo, byte[] signatureData)
+		{
+			var embedded = new SignedCms ();
+
+			embedded.Decode (signatureData);
+
+			// SignedCms otherwise hashes embedded content before the caller's detached content.
+			if (embedded.ContentInfo.Content.Length > 0)
+				throw new CryptographicException ("The detached signature contains embedded content.");
+
+			var signed = new SignedCms (contentInfo, true);
+			signed.Decode (signatureData);
+
+			return signed;
+		}
+
 		/// <summary>
 		/// Verify the specified content using the detached signature data.
 		/// </summary>
@@ -1008,9 +1024,7 @@ namespace MimeKit.Cryptography {
 				throw new ArgumentNullException (nameof (signatureData));
 
 			var contentInfo = new ContentInfo (ReadAllBytes (content));
-			var signed = new SignedCms (contentInfo, true);
-
-			signed.Decode (ReadAllBytes (signatureData));
+			var signed = DecodeDetachedSignature (contentInfo, ReadAllBytes (signatureData));
 
 			return GetDigitalSignatures (signed);
 		}
@@ -1045,9 +1059,7 @@ namespace MimeKit.Cryptography {
 				throw new ArgumentNullException (nameof (signatureData));
 
 			var contentInfo = new ContentInfo (await ReadAllBytesAsync (content, cancellationToken).ConfigureAwait (false));
-			var signed = new SignedCms (contentInfo, true);
-
-			signed.Decode (await ReadAllBytesAsync (signatureData, cancellationToken).ConfigureAwait (false));
+			var signed = DecodeDetachedSignature (contentInfo, await ReadAllBytesAsync (signatureData, cancellationToken).ConfigureAwait (false));
 
 			return GetDigitalSignatures (signed);
 		}

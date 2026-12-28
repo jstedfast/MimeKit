@@ -36,6 +36,7 @@ using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Security;
 using Org.BouncyCastle.Crypto.Prng;
 using Org.BouncyCastle.Utilities;
+using Org.BouncyCastle.Utilities.Collections;
 
 using Moq;
 using Moq.Protected;
@@ -3493,6 +3494,82 @@ namespace UnitTests.Cryptography {
 		protected override EncryptionAlgorithm[] GetEncryptionAlgorithms (IDigitalSignature signature)
 		{
 			return ((WindowsSecureMimeDigitalSignature) signature).EncryptionAlgorithms;
+		}
+
+		sealed class DetachedSignatureTestContext : WindowsSecureMimeContext
+		{
+			public int ImportedCertificates { get; set; }
+
+			public override void Import (X509Certificate2 certificate, CancellationToken cancellationToken = default)
+			{
+				ImportedCertificates++;
+			}
+		}
+
+		static async Task AssertDetachedSignatureRejectsEmbeddedContentAsync (bool doAsync)
+		{
+			var payload = Encoding.ASCII.GetBytes ("Content-Type: text/plain\r\n\r\nI do NOT approve this request.\r\n\r\nPlease transfer 50,000.\r\n");
+			int cut = Encoding.ASCII.GetString (payload).IndexOf ("\r\nPlease", StringComparison.Ordinal);
+			var prefix = payload.Take (cut).ToArray ();
+			var shortened = payload.Skip (cut).ToArray ();
+			var generator = new CmsSignedDataGenerator ();
+			generator.AddSigner (RootKey, RootCertificate, CmsSignedGenerator.DigestSha256);
+			generator.AddCertificates (CollectionUtilities.CreateStore (new[] { RootCertificate }));
+			var original = generator.Generate (new CmsProcessableByteArray (payload), false).GetEncoded ();
+			var contentInfo = Org.BouncyCastle.Asn1.Cms.ContentInfo.GetInstance (original);
+			var signedData = Org.BouncyCastle.Asn1.Cms.SignedData.GetInstance (contentInfo.Content);
+			var embedded = new Org.BouncyCastle.Asn1.Cms.ContentInfo (signedData.EncapContentInfo.ContentType, new Org.BouncyCastle.Asn1.DerOctetString (prefix));
+			var modified = new Org.BouncyCastle.Asn1.Cms.SignedData (signedData.DigestAlgorithms, embedded, signedData.Certificates, signedData.CRLs, signedData.SignerInfos);
+			var forged = new Org.BouncyCastle.Asn1.Cms.ContentInfo (contentInfo.ContentType, modified).GetEncoded ();
+
+			var native = new System.Security.Cryptography.Pkcs.SignedCms (new System.Security.Cryptography.Pkcs.ContentInfo (shortened), true);
+			native.Decode (forged);
+			Assert.DoesNotThrow (() => native.CheckSignature (true), "Embedded prefix recreates the signed digest");
+
+			using var ctx = new DetachedSignatureTestContext ();
+			using (var content = new MemoryStream (payload))
+			using (var data = new MemoryStream (original)) {
+				var signatures = doAsync ? await ctx.VerifyAsync (content, data) : ctx.Verify (content, data);
+				Assert.That (signatures.Count, Is.EqualTo (1));
+				Assert.That (signatures[0].Verify (true), Is.True, "Original signature");
+			}
+
+			using (var content = new MemoryStream (shortened))
+			using (var data = new MemoryStream (original)) {
+				var signatures = doAsync ? await ctx.VerifyAsync (content, data) : ctx.Verify (content, data);
+				Assert.Throws<DigitalSignatureVerifyException> (() => signatures[0].Verify (true), "Shortened content without embedded prefix");
+			}
+
+			ctx.ImportedCertificates = 0;
+			using (var content = new MemoryStream (shortened))
+			using (var data = new MemoryStream (forged)) {
+				if (doAsync)
+					Assert.ThrowsAsync<System.Security.Cryptography.CryptographicException> (() => ctx.VerifyAsync (content, data));
+				else
+					Assert.Throws<System.Security.Cryptography.CryptographicException> (() => ctx.Verify (content, data));
+			}
+			Assert.That (ctx.ImportedCertificates, Is.Zero, "Reject before importing certificates");
+
+			var opaque = generator.Generate (new CmsProcessableByteArray (payload), true).GetEncoded ();
+			using (var data = new MemoryStream (opaque))
+			using (var content = ctx.Verify (data, out DigitalSignatureCollection signatures)) {
+				Assert.That (signatures[0].Verify (true), Is.True, "Opaque signature");
+				using var output = new MemoryStream ();
+				content.CopyTo (output);
+				Assert.That (output.ToArray (), Is.EqualTo (payload), "Opaque content");
+			}
+		}
+
+		[Test]
+		public void TestDetachedSignatureRejectsEmbeddedContent ()
+		{
+			AssertDetachedSignatureRejectsEmbeddedContentAsync (false).GetAwaiter ().GetResult ();
+		}
+
+		[Test]
+		public async Task TestDetachedSignatureRejectsEmbeddedContentAsync ()
+		{
+			await AssertDetachedSignatureRejectsEmbeddedContentAsync (true);
 		}
 
 		class CapabilitiesTestContext : WindowsSecureMimeContext
