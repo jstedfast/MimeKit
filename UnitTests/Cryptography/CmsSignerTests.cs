@@ -72,7 +72,7 @@ namespace UnitTests.Cryptography {
 		{
 			var rsa = SecureMimeTestsBase.RsaCertificate;
 			var signer = new CmsSigner (rsa.FileName, "no.secret");
-			using var certificate = new X509Certificate2 (signer.Certificate.GetEncoded ());
+			using var certificate = X509CertificateLoader.LoadCertificate (signer.Certificate.GetEncoded ());
 			var chain = new[] { DotNetUtilities.FromX509Certificate (certificate) };
 			AsymmetricCipherKeyPair keyPair;
 
@@ -179,7 +179,7 @@ namespace UnitTests.Cryptography {
 				}
 
 				try {
-					var cert = new X509Certificate2 (path, password, X509KeyStorageFlags.Exportable);
+					var cert = X509CertificateLoader.LoadPkcs12FromFile (path, password, X509KeyStorageFlags.Exportable);
 					signer = new CmsSigner (cert);
 					Assert.That (signer.Certificate, Is.Not.Null);
 				} catch (CryptographicException cex) when (OperatingSystem.IsMacOS () && cex.InnerException is PlatformNotSupportedException) {
@@ -227,7 +227,7 @@ namespace UnitTests.Cryptography {
 			Assert.That (signer.SignerIdentifierType, Is.EqualTo (SubjectIdentifierType.IssuerAndSerialNumber), "new CmsSigner (certificate, key)");
 			Assert.That (signer.RsaSignaturePadding, Is.Null, "RsaSignaturePadding");
 
-			signer = new CmsSigner (new X509Certificate2 (path, password, X509KeyStorageFlags.Exportable));
+			signer = new CmsSigner (X509CertificateLoader.LoadPkcs12FromFile (path, password, X509KeyStorageFlags.Exportable));
 			Assert.That (signer.SignerIdentifierType, Is.EqualTo (SubjectIdentifierType.IssuerAndSerialNumber), "new CmsSigner (X509Certificate2)");
 			Assert.That (signer.RsaSignaturePadding, Is.Null, "RsaSignaturePadding");
 		}
@@ -261,7 +261,7 @@ namespace UnitTests.Cryptography {
 			Assert.That (signer.SignerIdentifierType, Is.EqualTo (SubjectIdentifierType.SubjectKeyIdentifier), "new CmsSigner (certificate, key)");
 			Assert.That (signer.RsaSignaturePadding, Is.Null, "RsaSignaturePadding");
 
-			signer = new CmsSigner (new X509Certificate2 (path, password, X509KeyStorageFlags.Exportable), SubjectIdentifierType.SubjectKeyIdentifier);
+			signer = new CmsSigner (X509CertificateLoader.LoadPkcs12FromFile (path, password, X509KeyStorageFlags.Exportable), SubjectIdentifierType.SubjectKeyIdentifier);
 			Assert.That (signer.SignerIdentifierType, Is.EqualTo (SubjectIdentifierType.SubjectKeyIdentifier), "new CmsSigner (X509Certificate2)");
 			Assert.That (signer.RsaSignaturePadding, Is.Null, "RsaSignaturePadding");
 		}

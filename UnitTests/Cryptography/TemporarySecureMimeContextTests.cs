@@ -82,7 +82,7 @@ namespace UnitTests.Cryptography {
 		public void TestImportX509Certificate2 ()
 		{
 			var rsa = SecureMimeTestsBase.RsaCertificate;
-			using var certificate = new X509Certificate2 (rsa.FileName, "no.secret", X509KeyStorageFlags.Exportable);
+			using var certificate = X509CertificateLoader.LoadPkcs12FromFile (rsa.FileName, "no.secret", X509KeyStorageFlags.Exportable);
 
 			using (var ctx = new TemporarySecureMimeContext ()) {
 				var secure = new SecureMailboxAddress ("MimeKit UnitTests", rsa.EmailAddress, certificate.Thumbprint);
@@ -103,7 +103,7 @@ namespace UnitTests.Cryptography {
 			{
 				using var ctx = new TestableTemporarySecureMimeContext ();
 				var root = SecureMimeTestsBase.RootCertificate;
-				using var certificate = new X509Certificate2 (root.GetEncoded ());
+				using var certificate = X509CertificateLoader.LoadCertificate (root.GetEncoded ());
 				ctx.Import (certificate);
 				Assert.That (ctx.TrustedAnchorCount, Is.Zero, "X509Certificate2 import must not grant trust.");
 				ctx.Import (SecureMimeTestsBase.RsaCertificate.FileName, "no.secret");
@@ -188,7 +188,7 @@ namespace UnitTests.Cryptography {
 		public async Task TestImportX509Certificate2Async ()
 		{
 			var rsa = SecureMimeTestsBase.RsaCertificate;
-			using var certificate = new X509Certificate2 (rsa.FileName, "no.secret", X509KeyStorageFlags.Exportable);
+			using var certificate = X509CertificateLoader.LoadPkcs12FromFile (rsa.FileName, "no.secret", X509KeyStorageFlags.Exportable);
 
 			using (var ctx = new TemporarySecureMimeContext ()) {
 				var secure = new SecureMailboxAddress ("MimeKit UnitTests", rsa.EmailAddress, certificate.Thumbprint);

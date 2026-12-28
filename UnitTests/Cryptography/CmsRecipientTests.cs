@@ -97,7 +97,7 @@ namespace UnitTests.Cryptography {
 
 			AssertDefaultValues (recipient, certificate);
 
-			using (var certificate2 = new X509Certificate2 (path)) {
+			using (var certificate2 = X509CertificateLoader.LoadCertificateFromFile (path)) {
 				recipient = new CmsRecipient (certificate2);
 
 				AssertDefaultValues (recipient, certificate);
@@ -120,7 +120,7 @@ namespace UnitTests.Cryptography {
 			recipient = new CmsRecipient (certificate, SubjectIdentifierType.SubjectKeyIdentifier);
 			Assert.That (recipient.RecipientIdentifierType, Is.EqualTo (SubjectIdentifierType.SubjectKeyIdentifier));
 
-			using (var certificate2 = new X509Certificate2 (File.ReadAllBytes (path))) {
+			using (var certificate2 = X509CertificateLoader.LoadCertificate (File.ReadAllBytes (path))) {
 				recipient = new CmsRecipient (certificate2, SubjectIdentifierType.SubjectKeyIdentifier);
 				Assert.That (recipient.RecipientIdentifierType, Is.EqualTo (SubjectIdentifierType.SubjectKeyIdentifier));
 			}

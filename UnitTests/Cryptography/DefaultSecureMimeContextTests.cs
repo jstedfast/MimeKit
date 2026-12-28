@@ -172,7 +172,7 @@ namespace UnitTests.Cryptography {
 
 			try {
 				using (var ctx = new DefaultSecureMimeContext (path, "no.secret")) {
-					using var certificate = new X509Certificate2 (rsa.FileName, "no.secret", X509KeyStorageFlags.Exportable);
+					using var certificate = X509CertificateLoader.LoadPkcs12FromFile (rsa.FileName, "no.secret", X509KeyStorageFlags.Exportable);
 					var secure = new SecureMailboxAddress ("MimeKit UnitTests", rsa.EmailAddress, certificate.Thumbprint);
 					var mailbox = new MailboxAddress ("MimeKit UnitTests", rsa.EmailAddress);
 
@@ -197,7 +197,7 @@ namespace UnitTests.Cryptography {
 
 			try {
 				using (var ctx = new DefaultSecureMimeContext (path, "no.secret")) {
-					using var certificate = new X509Certificate2 (rsa.FileName, "no.secret", X509KeyStorageFlags.Exportable);
+					using var certificate = X509CertificateLoader.LoadPkcs12FromFile (rsa.FileName, "no.secret", X509KeyStorageFlags.Exportable);
 					var secure = new SecureMailboxAddress ("MimeKit UnitTests", rsa.EmailAddress, certificate.Thumbprint);
 					var mailbox = new MailboxAddress ("MimeKit UnitTests", rsa.EmailAddress);
 
