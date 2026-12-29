@@ -1241,13 +1241,15 @@ namespace UnitTests.Text {
 		[TestCase ("<script/>alert(1)</script><p>x</p>", "<p>x</p>")]
 		[TestCase ("<p><a><object/><p>", "<p><a>")]
 		[TestCase ("<object/>hidden</object>visible", "visible")]
+		[TestCase ("<frameset/>hidden</frameset>visible", "visible")]
+		[TestCase ("<frameset><frameset/>hidden</frameset>still hidden</frameset>visible", "visible")]
 		[TestCase ("<svg><object/>visible</svg>", "<svg>visible</svg>")]
 		[TestCase ("<math><object/>visible</math>", "<math>visible</math>")]
 		public void TestSuppressSelfClosingElement (string input, string expected)
 		{
 			var converter = new HtmlToHtml {
 				HtmlTagCallback = (ctx, writer) => {
-					if (ctx.TagId == HtmlTagId.Style || ctx.TagId == HtmlTagId.Script || ctx.TagId == HtmlTagId.Object) {
+					if (ctx.TagId == HtmlTagId.Style || ctx.TagId == HtmlTagId.Script || ctx.TagId == HtmlTagId.Object || ctx.TagId == HtmlTagId.FrameSet) {
 						ctx.DeleteTag = true;
 						ctx.DeleteEndTag = true;
 						ctx.SuppressInnerContent = true;

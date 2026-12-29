@@ -769,10 +769,12 @@ namespace MimeKit.Text {
 					break;
 				case HtmlTagId.FrameSet:
 					// Note: The self-closing flag is ignored for the <frameset> element.
-					if (framesetDepth > 0)
+					if (framesetDepth > 0) {
+						StartTagOpenedHtmlElement = true;
 						framesetDepth++;
-					else
+					} else {
 						StartTagIgnored = true;
+					}
 					break;
 				case HtmlTagId.Frame:
 					StartTagIgnored = framesetDepth == 0;
@@ -999,6 +1001,7 @@ namespace MimeKit.Text {
 				// ignored if there is a <template> element on the stack.
 				if ((framesetOk || !bodyCreated) && !IsTemplateOpen) {
 					PopAbove (-1);
+					StartTagOpenedHtmlElement = true;
 					inFrameset = true;
 					framesetDepth = 1;
 				} else {

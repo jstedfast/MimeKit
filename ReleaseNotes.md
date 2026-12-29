@@ -13,6 +13,11 @@
   certificates and capabilities are not removed automatically; applications should
   review entries cached from rejected messages.
 
+### Bug Fixes
+
+* Fixed `HtmlToHtml` ignoring `SuppressInnerContent` for `<frameset/>` tags,
+  which HTML treats as opening tags. (issue #1315)
+
 ## MimeKit 5.2.1 (2026-12-28)
 
 ### Security Fixes
