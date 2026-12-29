@@ -25,6 +25,7 @@
 //
 
 using System.Text;
+using System.Diagnostics;
 using System.Globalization;
 
 using MimeKit.IO;
@@ -648,6 +649,40 @@ namespace UnitTests.Tnef {
 
 		[Test]
 		public Task TestMapiPropertiesTakePrecedenceAsync () => RunTestMapiPropertiesTakePrecedenceAsync (true);
+
+		static long MeasureLegacyPropertyMerges (int count)
+		{
+			var builder = new TnefPropertySetBuilder ();
+			var body = new TnefProperty (TnefPropertyTag.BodyW, null, 1, "body", Encoding.Unicode);
+
+			for (int i = 0; i < count; i++)
+				builder.Add (body);
+
+			// Keep the matching property last so a linear search would visit every MAPI property.
+			builder.AddLegacy (TnefPropertyTag.SubjectW, "first", Encoding.Unicode);
+			long best = long.MaxValue;
+
+			for (int sample = 0; sample < 5; sample++) {
+				long start = Stopwatch.GetTimestamp ();
+				for (int i = 0; i < 4096; i++)
+					builder.AddLegacy (TnefPropertyTag.SubjectW, "duplicate", Encoding.Unicode);
+				best = Math.Min (best, Stopwatch.GetTimestamp () - start);
+			}
+
+			Assert.That (builder.GetString (TnefPropertyId.Subject), Is.EqualTo ("first"));
+			Assert.That (builder.ToPropertySet (), Has.Count.EqualTo (count + 1));
+			return best;
+		}
+
+		[Test]
+		public void TestRepeatedLegacyAttributesDoNotRescanMapiProperties ()
+		{
+			MeasureLegacyPropertyMerges (1);
+			long baseline = MeasureLegacyPropertyMerges (32);
+			long elapsed = MeasureLegacyPropertyMerges (2048);
+
+			Assert.That (elapsed, Is.LessThan (8 * baseline), "Merging the same number of legacy attributes with 64x more MAPI properties");
+		}
 
 		[Test]
 		public void TestLegacyReplacementPreservesFirstRetainedMapiProperty ()
