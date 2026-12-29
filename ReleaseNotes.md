@@ -4,6 +4,8 @@
 
 ### Security Fixes
 
+* Fixed header injection when international address serialization preserved line breaks
+  in mailbox and group display names, including those decoded from RFC 2047 encoded words.
 * Fixed S/MIME signature verification caching signer certificates and encryption
   capabilities before validating the signature and certificate chain. Rejected
   messages can no longer poison subsequent recipient selection or downgrade encryption.

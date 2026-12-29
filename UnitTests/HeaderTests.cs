@@ -780,6 +780,42 @@ namespace UnitTests {
 			TestReformatAddressHeader (options, mailbox);
 		}
 
+		static readonly string[] AddressInjectionNames = {
+			"A\r\nReply-To: a@evil.test\r\nX: z",
+			"A\r\n\r\nReply-To: a@evil.test\r\nX: z",
+			"A\nReply-To: a@evil.test",
+			"A\rReply-To: a@evil.test"
+		};
+
+		[Test]
+		public void TestReformatInternationalAddressHeaderWithEncodedLineBreaks ([ValueSource (nameof (AddressInjectionNames))] string name,
+			[Values (false, true)] bool quotedPrintable, [Values (false, true)] bool group,
+			[Values (NewLineFormat.Dos, NewLineFormat.Unix)] NewLineFormat newLineFormat)
+		{
+			var encoded = quotedPrintable
+				? "=?utf-8?q?" + name.Replace ("\r", "=0D").Replace ("\n", "=0A").Replace (" ", "_").Replace (":", "=3A").Replace ("@", "=40").Replace (".", "=2E") + "?="
+				: "=?utf-8?b?" + Convert.ToBase64String (Encoding.UTF8.GetBytes (name)) + "?=";
+			var rawValue = Encoding.UTF8.GetBytes (" " + encoded + (group ? ": sender@example.test;" : " <sender@example.test>") + "\r\n");
+			var field = group ? "To" : "From";
+			var header = new Header (ParserOptions.Default, group ? HeaderId.To : HeaderId.From, field, rawValue);
+			var options = FormatOptions.Default.Clone ();
+			options.International = true;
+			options.NewLineFormat = newLineFormat;
+			var cleanName = name.Replace ("\r", "").Replace ("\n", "");
+			var expectedAddresses = new InternetAddressList ();
+			if (group)
+				expectedAddresses.Add (new GroupAddress (cleanName, new[] { new MailboxAddress ("", "sender@example.test") }));
+			else
+				expectedAddresses.Add (new MailboxAddress (cleanName, "sender@example.test"));
+			var expected = new StringBuilder (" ");
+			int lineLength = field.Length + 2;
+			expectedAddresses.Encode (options, expected, true, ref lineLength);
+			expected.Append (options.NewLine);
+
+			Assert.That (InternetAddressList.Parse (rawValue)[0].Name, Is.EqualTo (name), "Encoded-word contains line breaks");
+			Assert.That (Encoding.UTF8.GetString (header.GetRawValue (options)), Is.EqualTo (expected.ToString ()), "No injected header lines");
+		}
+
 		[Test]
 		public void TestReformatAddressHeaderToInternational ()
 		{

@@ -32,6 +32,42 @@ namespace UnitTests {
 	[TestFixture]
 	public class InternetAddressTests
 	{
+		static readonly string[][] InternationalizedNameCases = {
+			new[] { "A\rB", "AB" },
+			new[] { "A\nB", "AB" },
+			new[] { "A\r\nReply-To: a@evil.test\r\nX: z", "AReply-To: a@evil.testX: z" },
+			new[] { "A\"\\\r\n\r\nReply-To: a@evil.test", "A\"\\Reply-To: a@evil.test" },
+			new[] { "A\r\n B", "A B" }
+		};
+
+		[Test]
+		public void TestInternationalizedNamesDoNotInjectHeaders ([ValueSource (nameof (InternationalizedNameCases))] string[] names,
+			[Values (false, true)] bool group, [Values (false, true)] bool folded,
+			[Values (NewLineFormat.Dos, NewLineFormat.Unix)] NewLineFormat newLineFormat)
+		{
+			var name = names[0];
+			var expectedName = names[1];
+			if (folded) {
+				name = new string ('a', 80) + " " + name;
+				expectedName = new string ('a', 80) + " " + expectedName;
+			}
+
+			var options = FormatOptions.Default.Clone ();
+			options.International = true;
+			options.NewLineFormat = newLineFormat;
+			InternetAddress address, expected;
+			if (group) {
+				address = new GroupAddress (name, new[] { new MailboxAddress ("", "sender@example.test") });
+				expected = new GroupAddress (expectedName, new[] { new MailboxAddress ("", "sender@example.test") });
+			} else {
+				address = new MailboxAddress (name, "sender@example.test");
+				expected = new MailboxAddress (expectedName, "sender@example.test");
+			}
+
+			Assert.That (address.ToString (options, true), Is.EqualTo (expected.ToString (options, true)));
+			Assert.That (address.Name, Is.EqualTo (name), "Transport encoding must not change the stored name");
+		}
+
 		static void AssertParseFailure (string text, bool result, int tokenIndex, int errorIndex)
 		{
 			var buffer = text.Length > 0 ? Encoding.UTF8.GetBytes (text) : new byte[1];

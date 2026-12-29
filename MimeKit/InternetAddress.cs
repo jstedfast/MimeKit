@@ -214,6 +214,9 @@ namespace MimeKit {
 
 		internal static string EncodeInternationalizedPhrase (string phrase)
 		{
+			if (phrase.AsSpan ().IndexOfAny ('\r', '\n') != -1)
+				phrase = Header.Unfold (phrase);
+
 			for (int i = 0; i < phrase.Length; i++) {
 				if (AtomSpecials.IndexOf (phrase[i]) != -1)
 					return MimeUtils.Quote (phrase);
