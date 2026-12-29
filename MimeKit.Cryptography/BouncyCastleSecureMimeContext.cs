@@ -1129,6 +1129,16 @@ namespace MimeKit.Cryptography {
 			}
 		}
 
+		static bool IsValidSignature (SecureMimeDigitalSignature signature)
+		{
+			try {
+				return signature.Verify ();
+			} catch (DigitalSignatureVerifyException) {
+				// The caller can still inspect the signature and obtain its verification error.
+				return false;
+			}
+		}
+
 		/// <summary>
 		/// Get the list of digital signatures.
 		/// </summary>
@@ -1153,13 +1163,6 @@ namespace MimeKit.Cryptography {
 				var certificate = GetCertificate (certificates, signerInfo.SignerID);
 				var signature = new SecureMimeDigitalSignature (signerInfo, certificate);
 
-				if (certificate != null) {
-					Import (certificate, cancellationToken);
-
-					if (signature.EncryptionAlgorithms.Length > 0 && signature.CreationDate != default (DateTime))
-						UpdateSecureMimeCapabilities (certificate, signature.EncryptionAlgorithms, signature.CreationDate);
-				}
-
 				try {
 					var chain = BuildCertPath (anchors, certificates, crls, certificate, signature.CreationDate, false);
 
@@ -1175,6 +1178,13 @@ namespace MimeKit.Cryptography {
 					throw;
 				} catch (Exception ex) {
 					signature.ChainException = ex;
+				}
+
+				if (certificate != null && signature.Chain != null && IsValidSignature (signature)) {
+					Import (certificate, cancellationToken);
+
+					if (signature.EncryptionAlgorithms.Length > 0 && signature.CreationDate != default (DateTime))
+						UpdateSecureMimeCapabilities (certificate, signature.EncryptionAlgorithms, signature.CreationDate);
 				}
 
 				signatures.Add (signature);
@@ -1207,13 +1217,6 @@ namespace MimeKit.Cryptography {
 				var certificate = GetCertificate (certificates, signerInfo.SignerID);
 				var signature = new SecureMimeDigitalSignature (signerInfo, certificate);
 
-				if (certificate != null) {
-					await ImportAsync (certificate, cancellationToken).ConfigureAwait (false);
-
-					if (signature.EncryptionAlgorithms.Length > 0 && signature.CreationDate != default (DateTime))
-						UpdateSecureMimeCapabilities (certificate, signature.EncryptionAlgorithms, signature.CreationDate);
-				}
-
 				try {
 					var chain = BuildCertPath (anchors, certificates, crls, certificate, signature.CreationDate, false);
 
@@ -1229,6 +1232,13 @@ namespace MimeKit.Cryptography {
 					throw;
 				} catch (Exception ex) {
 					signature.ChainException = ex;
+				}
+
+				if (certificate != null && signature.Chain != null && IsValidSignature (signature)) {
+					await ImportAsync (certificate, cancellationToken).ConfigureAwait (false);
+
+					if (signature.EncryptionAlgorithms.Length > 0 && signature.CreationDate != default (DateTime))
+						UpdateSecureMimeCapabilities (certificate, signature.EncryptionAlgorithms, signature.CreationDate);
 				}
 
 				signatures.Add (signature);

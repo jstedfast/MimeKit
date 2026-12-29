@@ -3499,11 +3499,65 @@ namespace UnitTests.Cryptography {
 		sealed class DetachedSignatureTestContext : WindowsSecureMimeContext
 		{
 			public int ImportedCertificates { get; set; }
+			public int UpdatedCapabilities { get; private set; }
 
 			public override void Import (X509Certificate2 certificate, CancellationToken cancellationToken = default)
 			{
 				ImportedCertificates++;
 			}
+
+			protected override void UpdateSecureMimeCapabilities (X509Certificate2 certificate, EncryptionAlgorithm[] algorithms, DateTime timestamp)
+			{
+				UpdatedCapabilities++;
+			}
+		}
+
+		static async Task AssertUntrustedSignaturesDoNotPopulateCacheAsync (bool doAsync, bool opaque)
+		{
+			using var key = System.Security.Cryptography.RSA.Create (2048);
+			var request = new CertificateRequest ("CN=Cache poisoning test,E=bob@example.test", key,
+				System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+			using var certificate = request.CreateSelfSigned (DateTimeOffset.UtcNow.AddDays (-1), DateTimeOffset.UtcNow.AddDays (1));
+			var payload = Encoding.ASCII.GetBytes ("Content-Type: text/plain\r\n\r\nsigned data");
+			var signed = new System.Security.Cryptography.Pkcs.SignedCms (new System.Security.Cryptography.Pkcs.ContentInfo (payload), !opaque);
+			var signer = new System.Security.Cryptography.Pkcs.CmsSigner (certificate);
+			signer.SignedAttributes.Add (new System.Security.Cryptography.Pkcs.Pkcs9SigningTime ());
+			var capabilities = new Org.BouncyCastle.Asn1.Smime.SmimeCapabilityVector ();
+			capabilities.AddCapability (Org.BouncyCastle.Asn1.Smime.SmimeCapability.DesEde3Cbc);
+			var attribute = new Org.BouncyCastle.Asn1.Smime.SmimeCapabilitiesAttribute (capabilities);
+			var oid = new System.Security.Cryptography.Oid (Org.BouncyCastle.Asn1.Smime.SmimeAttributes.SmimeCapabilities.Id);
+			signer.SignedAttributes.Add (new System.Security.Cryptography.CryptographicAttributeObject (oid,
+				new System.Security.Cryptography.AsnEncodedDataCollection (new System.Security.Cryptography.AsnEncodedData (oid, attribute.AttrValues[0].GetEncoded ()))));
+			signed.ComputeSignature (signer);
+
+			using var ctx = new DetachedSignatureTestContext ();
+			using var content = new MemoryStream (payload);
+			using var data = new MemoryStream (signed.Encode ());
+			DigitalSignatureCollection signatures;
+			if (opaque) {
+				using var extracted = ctx.Verify (data, out signatures);
+			} else {
+				signatures = doAsync ? await ctx.VerifyAsync (content, data) : ctx.Verify (content, data);
+			}
+
+			Assert.That (signatures.Count, Is.EqualTo (1));
+			Assert.That (((WindowsSecureMimeDigitalSignature) signatures[0]).EncryptionAlgorithms, Is.EqualTo (new[] { EncryptionAlgorithm.TripleDes }));
+			Assert.That (ctx.ImportedCertificates, Is.Zero, "Do not cache an untrusted certificate");
+			Assert.That (ctx.UpdatedCapabilities, Is.Zero, "Do not cache untrusted capabilities");
+			Assert.That (signatures[0].Verify (true), Is.True, "Signature-only verification must remain available");
+			Assert.Throws<DigitalSignatureVerifyException> (() => signatures[0].Verify (), "The certificate is untrusted");
+		}
+
+		[Test]
+		public void TestUntrustedSignaturesDoNotPopulateCache ([Values (false, true)] bool opaque)
+		{
+			AssertUntrustedSignaturesDoNotPopulateCacheAsync (false, opaque).GetAwaiter ().GetResult ();
+		}
+
+		[Test]
+		public Task TestUntrustedSignaturesDoNotPopulateCacheAsync ()
+		{
+			return AssertUntrustedSignaturesDoNotPopulateCacheAsync (true, false);
 		}
 
 		static async Task AssertDetachedSignatureRejectsEmbeddedContentAsync (bool doAsync)

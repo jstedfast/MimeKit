@@ -1,5 +1,16 @@
 # Release Notes
 
+## Unreleased
+
+### Security Fixes
+
+* Fixed S/MIME signature verification caching signer certificates and encryption
+  capabilities before validating the signature and certificate chain. Rejected
+  messages can no longer poison subsequent recipient selection or downgrade encryption.
+  Existing recipient lookup and explicit imports are unchanged. Previously cached
+  certificates and capabilities are not removed automatically; applications should
+  review entries cached from rejected messages.
+
 ## MimeKit 5.2.1 (2026-12-28)
 
 ### Security Fixes

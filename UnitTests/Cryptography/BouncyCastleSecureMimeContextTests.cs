@@ -46,6 +46,154 @@ namespace UnitTests.Cryptography {
 			return generator.Generate (new CmsProcessableByteArray (content), CmsCompressedDataGenerator.ZLib).GetEncoded ();
 		}
 
+		static Org.BouncyCastle.X509.X509Certificate CreateCacheTestCertificate (bool trusted)
+		{
+			var generator = new X509V3CertificateGenerator ();
+			var subject = new X509Name ("CN=Bob,E=bob@example.test");
+			generator.SetSubjectDN (subject);
+			generator.SetIssuerDN (trusted ? SecureMimeTestsBase.RootCertificate.SubjectDN : subject);
+			generator.SetSerialNumber (BigInteger.ValueOf (trusted ? 2001 : 2002));
+			generator.SetNotBefore (DateTime.UtcNow.AddDays (trusted ? -1 : -365));
+			generator.SetNotAfter (DateTime.UtcNow.AddDays (1));
+			generator.SetPublicKey (trusted ? SecureMimeTestsBase.RootCertificate.GetPublicKey () : SecureMimeTestsBase.IntermediateCertificate1.GetPublicKey ());
+			generator.AddExtension (X509Extensions.BasicConstraints, true, new BasicConstraints (false));
+			generator.AddExtension (X509Extensions.KeyUsage, true, new KeyUsage (KeyUsage.DigitalSignature | KeyUsage.KeyEncipherment));
+			return generator.Generate (new Asn1SignatureFactory ("SHA256WITHRSA", trusted ? SecureMimeTestsBase.RootKey : SecureMimeTestsBase.IntermediateKey1));
+		}
+
+		static byte[] CreateCacheTestSignature (Org.BouncyCastle.X509.X509Certificate certificate, byte[] payload, bool valid, bool opaque, bool aes)
+		{
+			var capabilities = new SmimeCapabilityVector ();
+			capabilities.AddCapability (aes ? new DerObjectIdentifier (CmsEnvelopedGenerator.Aes256Cbc) : SmimeCapability.DesEde3Cbc);
+			var attributes = new Asn1EncodableVector ();
+			attributes.Add (new SmimeCapabilitiesAttribute (capabilities));
+			attributes.Add (new Org.BouncyCastle.Asn1.Cms.Attribute (Org.BouncyCastle.Asn1.Cms.CmsAttributes.SigningTime,
+				new DerSet (new Org.BouncyCastle.Asn1.Cms.Time (DateTime.UtcNow.AddMinutes (aes ? -1 : 0)))));
+			var generator = new CmsSignedDataGenerator ();
+			var key = valid && !certificate.IsSelfSigned () ? SecureMimeTestsBase.RootKey : SecureMimeTestsBase.IntermediateKey1;
+			generator.AddSigner (key, certificate, CmsSignedGenerator.DigestSha256, new Org.BouncyCastle.Asn1.Cms.AttributeTable (attributes), null);
+			generator.AddCertificates (CollectionUtilities.CreateStore (new[] { certificate, SecureMimeTestsBase.RootCertificate }));
+			return generator.Generate (new CmsProcessableByteArray (payload), opaque).GetEncoded ();
+		}
+
+		static async Task<DigitalSignatureCollection> VerifyCacheTestSignatureAsync (BouncyCastleSecureMimeContext ctx, byte[] payload, byte[] signed, bool doAsync, bool opaque)
+		{
+			using var content = new MemoryStream (payload);
+			using var data = new MemoryStream (signed);
+			if (opaque) {
+				using var extracted = ctx.Verify (data, out DigitalSignatureCollection signatures);
+				return signatures;
+			}
+
+			return doAsync ? await ctx.VerifyAsync (content, data) : ctx.Verify (content, data);
+		}
+
+		static void AssertCachedRecipient (BouncyCastleSecureMimeContext ctx, Org.BouncyCastle.X509.X509Certificate certificate, string algorithm)
+		{
+			using var content = new MemoryStream (new byte[] { 1, 2, 3 });
+			using var encrypted = ctx.Encrypt (new[] { new MailboxAddress ("Bob", "bob@example.test") }, content);
+			using var data = new MemoryStream ();
+			encrypted.Content.DecodeTo (data);
+			var envelope = new CmsEnvelopedData (data.ToArray ());
+			var recipients = envelope.GetRecipientInfos ().GetRecipients ().ToArray ();
+			Assert.That (recipients.Length, Is.EqualTo (1));
+			Assert.That (recipients[0].RecipientID.Match (certificate), Is.True, "Cached recipient certificate");
+			Assert.That (recipients[0].GetContent (SecureMimeTestsBase.RootKey), Is.EqualTo (new byte[] { 1, 2, 3 }), "Bob can decrypt");
+			Assert.That (envelope.EncryptionAlgOid, Is.EqualTo (algorithm), "Cached capabilities");
+		}
+
+		static async Task AssertUntrustedSignaturesDoNotPopulateCacheAsync (bool doAsync, bool persistent, bool existing, bool opaque)
+		{
+			var path = Path.Combine (Path.GetTempPath (), "MimeKit-" + Guid.NewGuid ().ToString ("N") + ".db");
+			try {
+				using BouncyCastleSecureMimeContext ctx = persistent ? new DefaultSecureMimeContext (path, "no.secret") : new TemporarySecureMimeContext ();
+				var root = SecureMimeTestsBase.RootCertificate;
+				if (ctx is DefaultSecureMimeContext database)
+					database.Import (root, true);
+				else
+					((TemporarySecureMimeContext) ctx).Import (root, true);
+				var payload = System.Text.Encoding.ASCII.GetBytes ("Content-Type: text/plain\r\n\r\nsigned data");
+				var bob = CreateCacheTestCertificate (true);
+
+				if (existing) {
+					var original = CreateCacheTestSignature (bob, payload, true, opaque, true);
+					var signatures = await VerifyCacheTestSignatureAsync (ctx, payload, original, doAsync, opaque);
+					Assert.That (signatures[0].Verify (), Is.True);
+					AssertCachedRecipient (ctx, bob, CmsEnvelopedGenerator.Aes256Cbc);
+				}
+
+				var attacker = CreateCacheTestCertificate (false);
+				var forged = CreateCacheTestSignature (attacker, payload, true, opaque, false);
+				var rejected = await VerifyCacheTestSignatureAsync (ctx, payload, forged, doAsync, opaque);
+				Assert.That (rejected[0].Verify (true), Is.True, "The attacker's signature is cryptographically valid");
+				Assert.Throws<DigitalSignatureVerifyException> (() => rejected[0].Verify (), "The attacker's certificate is untrusted");
+
+				Assert.That (ctx.CanEncrypt (new SecureMailboxAddress ("Bob", "bob@example.test", attacker.GetFingerprint ())), Is.False, "Rejected certificate must not be cached");
+				Assert.That (ctx.CanEncrypt (new MailboxAddress ("Bob", "bob@example.test")), Is.EqualTo (existing), "Rejected signer must not populate the cache");
+				if (existing)
+					AssertCachedRecipient (ctx, bob, CmsEnvelopedGenerator.Aes256Cbc);
+			} finally {
+				if (persistent)
+					File.Delete (path);
+			}
+		}
+
+		[Test]
+		public void TestUntrustedSignaturesDoNotPopulateCache ([Values (false, true)] bool persistent, [Values (false, true)] bool existing, [Values (false, true)] bool opaque)
+		{
+			AssertUntrustedSignaturesDoNotPopulateCacheAsync (false, persistent, existing, opaque).GetAwaiter ().GetResult ();
+		}
+
+		[Test]
+		public Task TestUntrustedSignaturesDoNotPopulateCacheAsync ([Values (false, true)] bool persistent, [Values (false, true)] bool existing)
+		{
+			return AssertUntrustedSignaturesDoNotPopulateCacheAsync (true, persistent, existing, false);
+		}
+
+		static async Task AssertInvalidSignaturesDoNotUpdateCapabilitiesAsync (bool doAsync, bool persistent, bool existing)
+		{
+			var path = Path.Combine (Path.GetTempPath (), "MimeKit-" + Guid.NewGuid ().ToString ("N") + ".db");
+			try {
+				using BouncyCastleSecureMimeContext ctx = persistent ? new DefaultSecureMimeContext (path, "no.secret") : new TemporarySecureMimeContext ();
+				var root = SecureMimeTestsBase.RootCertificate;
+				if (ctx is DefaultSecureMimeContext database)
+					database.Import (root, true);
+				else
+					((TemporarySecureMimeContext) ctx).Import (root, true);
+				var bob = CreateCacheTestCertificate (true);
+				var payload = System.Text.Encoding.ASCII.GetBytes ("Content-Type: text/plain\r\n\r\nsigned data");
+				if (existing) {
+					var original = CreateCacheTestSignature (bob, payload, true, false, true);
+					var signatures = await VerifyCacheTestSignatureAsync (ctx, payload, original, doAsync, false);
+					Assert.That (signatures[0].Verify (), Is.True);
+					AssertCachedRecipient (ctx, bob, CmsEnvelopedGenerator.Aes256Cbc);
+				}
+
+				var forged = CreateCacheTestSignature (bob, payload, false, false, false);
+				var rejected = await VerifyCacheTestSignatureAsync (ctx, payload, forged, doAsync, false);
+				Assert.That (((SecureMimeDigitalSignature) rejected[0]).ChainException, Is.Null, "The signer's certificate is trusted");
+				Assert.That (rejected[0].Verify (), Is.False, "The signature was created with the wrong key");
+				Assert.That (ctx.CanEncrypt (new MailboxAddress ("Bob", "bob@example.test")), Is.EqualTo (existing), "Invalid signature must not import its certificate");
+				if (existing)
+					AssertCachedRecipient (ctx, bob, CmsEnvelopedGenerator.Aes256Cbc);
+			} finally {
+				if (persistent)
+					File.Delete (path);
+			}
+		}
+
+		[Test]
+		public void TestInvalidSignaturesDoNotUpdateCapabilities ([Values (false, true)] bool persistent, [Values (false, true)] bool existing)
+		{
+			AssertInvalidSignaturesDoNotUpdateCapabilitiesAsync (false, persistent, existing).GetAwaiter ().GetResult ();
+		}
+
+		[Test]
+		public Task TestInvalidSignaturesDoNotUpdateCapabilitiesAsync ([Values (false, true)] bool persistent, [Values (false, true)] bool existing)
+		{
+			return AssertInvalidSignaturesDoNotUpdateCapabilitiesAsync (true, persistent, existing);
+		}
+
 		static async Task AssertDecompressionLimitAsync (bool doAsync, bool entity, int delta)
 		{
 			var content = System.Text.Encoding.ASCII.GetBytes ("Content-Type: text/plain\r\n\r\n" + new string ('A', 8192));

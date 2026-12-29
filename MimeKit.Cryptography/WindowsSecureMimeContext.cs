@@ -953,6 +953,17 @@ namespace MimeKit.Cryptography {
 			return TryGetDigestAlgorithm (identifier.Value, out algorithm);
 		}
 
+		static bool IsValidSignature (SignerInfo signerInfo)
+		{
+			try {
+				signerInfo.CheckSignature (false);
+				return true;
+			} catch (CryptographicException) {
+				// Do not cache this failure on the returned signature: Verify(true) may still succeed.
+				return false;
+			}
+		}
+
 		DigitalSignatureCollection GetDigitalSignatures (SignedCms signed)
 		{
 			var signatures = new List<IDigitalSignature> ();
@@ -960,7 +971,7 @@ namespace MimeKit.Cryptography {
 			foreach (var signerInfo in signed.SignerInfos) {
 				var signature = new WindowsSecureMimeDigitalSignature (signerInfo);
 
-				if (signerInfo.Certificate != null) {
+				if (signerInfo.Certificate != null && IsValidSignature (signerInfo)) {
 					try {
 						Import (signerInfo.Certificate);
 					} catch (CryptographicException) {
