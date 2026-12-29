@@ -82,6 +82,7 @@ jobs:
     env:
       DURATION: ${{ inputs.duration || '3600' }}
       CORPUS_PATH: artifacts/fuzz/${{ matrix.target }}/corpus
+      CORPUS_CACHE_KEY: fuzz-corpus-tar-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
 
     steps:
       - name: Checkout repository
@@ -92,9 +93,23 @@ jobs:
         with:
           dotnet-version: 10.0.x
 
-      # The corpus grows from run to run, so each run restores the newest corpus for its target and saves
-      # the result under a new key (caches are immutable).
-      - name: Restore the corpus
+      - name: Restore the corpus archive
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CORPUS_PATH }}.tar
+          key: ${{ env.CORPUS_CACHE_KEY }}
+          restore-keys: fuzz-corpus-tar-${{ matrix.target }}-
+
+      - name: Extract the corpus
+        if: steps.restore.outputs.cache-matched-key != ''
+        run: |
+          mkdir -p "$CORPUS_PATH"
+          tar -xf "$CORPUS_PATH.tar" -C "$CORPUS_PATH"
+
+      # Cache versions depend on the path, so migrate the last directory cache on the first run.
+      - name: Restore the legacy corpus
+        if: steps.restore.outputs.cache-matched-key == ''
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.CORPUS_PATH }}
@@ -111,13 +126,6 @@ jobs:
         id: fuzz
         shell: pwsh
         run: ./scripts/fuzz.ps1 -Target ${{ matrix.target }} -Duration $env:DURATION
-
-      - name: Save the corpus
-        if: always()
-        uses: actions/cache/save@v6
-        with:
-          path: ${{ env.CORPUS_PATH }}
-          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
 
       - name: Upload the crashing inputs
         id: crashes
@@ -184,3 +192,32 @@ jobs:
               owner, repo, title: `Fuzzing failure: ${target}`, body
             });
             core.info(`Created ${issue.html_url}`);
+
+      # Cache one file: actions/cache can overflow the JS call stack enumerating large directories.
+      - name: Archive the corpus
+        id: archive
+        if: always() && steps.fuzz.outcome != 'skipped'
+        run: |
+          if [ -z "$(find "$CORPUS_PATH" -type f -print -quit)" ]; then
+            echo "::error::No corpus files to save in $CORPUS_PATH"
+            exit 1
+          fi
+          tar -cf "$CORPUS_PATH.tar" -C "$CORPUS_PATH" .
+
+      - name: Save the corpus archive
+        id: save
+        if: always() && steps.archive.outcome == 'success'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.CORPUS_PATH }}.tar
+          key: ${{ env.CORPUS_CACHE_KEY }}
+
+      # The save action reports some failures as warnings, so check this attempt's key without downloading it.
+      - name: Verify the corpus was saved
+        if: always() && steps.save.outcome == 'success'
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.CORPUS_PATH }}.tar
+          key: ${{ env.CORPUS_CACHE_KEY }}
+          lookup-only: true
+          fail-on-cache-miss: true
