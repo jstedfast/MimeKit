@@ -122,7 +122,11 @@ jobs:
     - name: Restore MimeKit.sln
       shell: pwsh
       run: |
-        dotnet restore MimeKit.sln
+        dotnet restore MimeKit.sln -p:Configuration=Release
+
+    - name: Validate NuGet dependencies
+      shell: pwsh
+      run: ./scripts/validate-nuget-dependencies.ps1
 
     # Build MimeKit (MimeKit.sln builds both the MimeKit.Core and MimeKit.Cryptography assemblies)
     - name: Build MimeKit

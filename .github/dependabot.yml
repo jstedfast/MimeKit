@@ -3,7 +3,9 @@
 version: 2
 updates:
   - package-ecosystem: "nuget"
-    directory: "/MimeKit"
+    directories:
+      - "/MimeKit"
+      - "/MimeKit.Cryptography"
     schedule:
       interval: "weekly"
       day: "monday"
