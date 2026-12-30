@@ -1063,6 +1063,7 @@ namespace UnitTests.Cryptography {
 
 					var signatures = multipart.Verify ();
 					Assert.That (signatures.Count, Is.EqualTo (1), "Verify returned an unexpected number of signatures.");
+					Assert.That (((OpenPgpDigitalSignature) signatures[0]).SignatureType, Is.EqualTo (PgpSignature.BinaryDocument));
 					foreach (var signature in signatures) {
 						try {
 							bool valid = signature.Verify ();
@@ -1111,6 +1112,7 @@ namespace UnitTests.Cryptography {
 
 					var signatures = await multipart.VerifyAsync ();
 					Assert.That (signatures.Count, Is.EqualTo (1), "Verify returned an unexpected number of signatures.");
+					Assert.That (((OpenPgpDigitalSignature) signatures[0]).SignatureType, Is.EqualTo (PgpSignature.BinaryDocument));
 					foreach (var signature in signatures) {
 						try {
 							bool valid = signature.Verify ();
@@ -1891,6 +1893,7 @@ namespace UnitTests.Cryptography {
 			Assert.That (((TextPart) decrypted).Text, Is.EqualTo (body.Text), "Decrypted content is not the same as the original.");
 
 			Assert.That (signatures.Count, Is.EqualTo (1), "Verify returned an unexpected number of signatures.");
+			Assert.That (((OpenPgpDigitalSignature) signatures[0]).SignatureType, Is.EqualTo (PgpSignature.BinaryDocument));
 			foreach (var signature in signatures) {
 				try {
 					bool valid = signature.Verify ();
@@ -1921,6 +1924,7 @@ namespace UnitTests.Cryptography {
 			Assert.That (((TextPart) decrypted).Text, Is.EqualTo (body.Text), "Decrypted content is not the same as the original.");
 
 			Assert.That (signatures.Count, Is.EqualTo (1), "Verify returned an unexpected number of signatures.");
+			Assert.That (((OpenPgpDigitalSignature) signatures[0]).SignatureType, Is.EqualTo (PgpSignature.BinaryDocument));
 			foreach (var signature in signatures) {
 				try {
 					bool valid = signature.Verify ();

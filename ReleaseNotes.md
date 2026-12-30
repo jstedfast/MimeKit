@@ -6,6 +6,8 @@
 
 * Fixed PGP/MIME verification accepting canonical text signatures when the signed
   MIME entity contains bare carriage returns. These signatures now verify as invalid.
+* `OpenPgpContext` now generates binary document signatures for both detached
+  signing and signing with encryption, preserving the exact bytes of the signed data.
 * Fixed header injection when international address serialization preserved line breaks
   in mailbox and group display names, including those decoded from RFC 2047 encoded words.
 * Fixed S/MIME signature verification caching signer certificates and encryption

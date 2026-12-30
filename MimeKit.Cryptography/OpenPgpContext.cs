@@ -1075,7 +1075,7 @@ namespace MimeKit.Cryptography {
 				int nread;
 
 				try {
-					signatureGenerator.InitSign (PgpSignature.CanonicalTextDocument, GetPrivateKey (signer));
+					signatureGenerator.InitSign (PgpSignature.BinaryDocument, GetPrivateKey (signer));
 
 					if (doAsync) {
 						while ((nread = await content.ReadAsync (buf, 0, BufferLength, cancellationToken).ConfigureAwait (false)) > 0) {
@@ -2194,7 +2194,7 @@ namespace MimeKit.Cryptography {
 			using (var compressed = new MemoryBlockStream ()) {
 				using (var signed = compresser.Open (compressed)) {
 					var signatureGenerator = new PgpSignatureGenerator (signer.PublicKey.Algorithm, hashAlgorithm);
-					signatureGenerator.InitSign (PgpSignature.CanonicalTextDocument, GetPrivateKey (signer));
+					signatureGenerator.InitSign (PgpSignature.BinaryDocument, GetPrivateKey (signer));
 					var subpacket = new PgpSignatureSubpacketGenerator ();
 
 					foreach (string userId in signer.PublicKey.GetUserIds ()) {
@@ -2208,7 +2208,7 @@ namespace MimeKit.Cryptography {
 					onepass.Encode (signed);
 
 					var literalGenerator = new PgpLiteralDataGenerator ();
-					using (var literal = literalGenerator.Open (signed, 't', "mime.txt", content.Length, DateTime.Now)) {
+					using (var literal = literalGenerator.Open (signed, PgpLiteralData.Binary, "mime.txt", content.Length, DateTime.Now)) {
 						var buf = ArrayPool<byte>.Shared.Rent (BufferLength);
 						int nread;
 
