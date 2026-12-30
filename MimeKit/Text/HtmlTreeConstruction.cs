@@ -1286,8 +1286,17 @@ namespace MimeKit.Text {
 		// browser reconstructed the element before entering SVG or MathML.
 		internal bool CouldCloseReconstructedFormatting (HtmlTagId id)
 		{
-			return !poppedThrough && tracker == null && EndTagDisposition == TagDisposition.Normal &&
-				id.IsFormattingElement () && IsInForeignContent;
+			if (poppedThrough || tracker != null || EndTagDisposition != TagDisposition.Normal || !id.IsFormattingElement ())
+				return false;
+
+			// On reparse, omitted noscript wrappers leave their SVG or MathML parent current.
+			// Consecutive wrappers share one stack entry.
+			int index = stack.Top;
+
+			if (UnwrapNoScript && stack.IsTopHtml (HtmlTagId.NoScript))
+				index--;
+
+			return index >= 0 && stack[index].Namespace != HtmlNamespace.Html;
 		}
 
 		/// <summary>

@@ -15,6 +15,8 @@
 
 ### Bug Fixes
 
+* Fixed `HtmlToHtml` writing extra formatting end tags when unwrapping `noscript`
+  inside SVG or MathML, which could change the output on a second conversion. (issue #1318)
 * Fixed `HtmlToHtml` ignoring `SuppressInnerContent` for `<frameset/>` tags,
   which HTML treats as opening tags. (issue #1315)
 

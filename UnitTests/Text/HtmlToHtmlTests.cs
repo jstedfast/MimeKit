@@ -941,6 +941,21 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert (input), Is.EqualTo (prefix + "<svg></svg>" + endTag + title));
 		}
 
+		[TestCase ("<span><a></span><math><mi><noscript><a>link</a>text</a>", "<span><a></span><math><mi><a>link</a>text")]
+		[TestCase ("<div><i></div><svg><foreignObject><noscript><noscript></i>", "<div><i></div><svg><foreignObject>")]
+		[TestCase ("<span><a></span><math><mi><span><noscript></a>", "<span><a></span><math><mi><span></a>")]
+		public void TestUnwrapNoScriptAtForeignIntegrationPoint (string input, string expected)
+		{
+			var converter = new HtmlToHtml ();
+			var output = converter.Convert (input);
+
+			Assert.That (output, Is.EqualTo (expected));
+			Assert.That (converter.Convert (output), Is.EqualTo (output), "Convert again");
+
+			converter.NoScriptHandling = HtmlNoScriptHandling.ScriptingDisabled;
+			Assert.That (converter.Convert (input), Is.EqualTo (input), "Wrapper retained");
+		}
+
 		[TestCase ("<span><a>text</span><svg><a>link</a></a></svg>", "<span><a>text</span><svg><a>link</a></svg>")]
 		[TestCase ("<div><em>text</div><math></em><mi>x</mi></math>", "<div><em>text</div><math><mi>x</mi></math>")]
 		public void TestForeignEndTagAfterImplicitClosure (string input, string expected)
