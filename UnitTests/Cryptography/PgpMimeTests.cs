@@ -928,6 +928,57 @@ namespace UnitTests.Cryptography {
 			}
 		}
 
+		// Put the CR at the end of a MimeContent write.
+		static readonly string SplitLine = "Content-Type: text/plain\r\n\r\n" + new string ('x', 4095) + "\r";
+		static readonly object[] SignedLineEndingCases = {
+			new object[] { "Content-Type: text/plain\r\n\r\nfirst\r\nsecond", PgpSignature.CanonicalTextDocument, true },
+			new object[] { "Content-Type: text/plain\r\nX-Test: a\rb\r\n\r\ntext", PgpSignature.CanonicalTextDocument, false },
+			new object[] { "Content-Type: text/plain\r\n\r\nfirst\rsecond", PgpSignature.CanonicalTextDocument, false },
+			new object[] { "Content-Type: text/plain\r\n\r\ntext\r", PgpSignature.CanonicalTextDocument, false },
+			new object[] { SplitLine + "\nsecond", PgpSignature.CanonicalTextDocument, true },
+			new object[] { SplitLine + "second", PgpSignature.CanonicalTextDocument, false },
+			new object[] { "Content-Type: text/plain\r\n\r\nfirst\rsecond", PgpSignature.BinaryDocument, true }
+		};
+
+		static MultipartSigned CreateSignedEntity (DummyOpenPgpContext ctx, string text, int type)
+		{
+			var key = ctx.GetSigningKey (new MailboxAddress ("", "mimekit@example.com"));
+			var bytes = Encoding.ASCII.GetBytes (text);
+			var armor = CreateInlineSignature (key, bytes, type);
+			using var stream = new MemoryStream (bytes);
+			var signed = new MultipartSigned {
+				MimeEntity.Load (stream),
+				new ApplicationPgpSignature (new MemoryStream (armor))
+			};
+			signed.ContentType.Parameters["protocol"] = ctx.SignatureProtocol;
+			return signed;
+		}
+
+		static void AssertSignedLineEndings (DigitalSignatureCollection signatures, bool valid)
+		{
+			Assert.That (signatures.Count, Is.EqualTo (2));
+			foreach (var signature in signatures) {
+				Assert.That (signature.Verify (), Is.EqualTo (valid));
+				Assert.That (signature.Verify (true), Is.EqualTo (valid));
+			}
+		}
+
+		[TestCaseSource (nameof (SignedLineEndingCases))]
+		public void TestMultipartSignedLineEndings (string text, int type, bool valid)
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			using var signed = CreateSignedEntity (ctx, text, type);
+			AssertSignedLineEndings (signed.Verify (ctx), valid);
+		}
+
+		[TestCaseSource (nameof (SignedLineEndingCases))]
+		public async Task TestMultipartSignedLineEndingsAsync (string text, int type, bool valid)
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			using var signed = CreateSignedEntity (ctx, text, type);
+			AssertSignedLineEndings (await signed.VerifyAsync (ctx), valid);
+		}
+
 		[Test]
 		public void TestMultipartSignedVerifyExceptions ()
 		{

@@ -72,6 +72,12 @@ namespace MimeKit.Cryptography {
 			get; set;
 		}
 
+		internal void Invalidate ()
+		{
+			if (SignerCertificate != null)
+				valid = false;
+		}
+
 		/// <summary>
 		/// Get the OpenPGP signature type.
 		/// </summary>

@@ -722,6 +722,55 @@ namespace MimeKit.Cryptography {
 			// properly prepared, anyway.
 		}
 
+		sealed class SignedContentStream : MemoryBlockStream
+		{
+			readonly bool checkLineEndings;
+			bool bareCR, pendingCR;
+
+			public SignedContentStream (CryptographyContext ctx)
+			{
+				checkLineEndings = ctx is OpenPgpContext;
+			}
+
+			// MemoryBlockStream.WriteAsync also calls Write. A CRLF can span two writes.
+			public override void Write (byte[] buffer, int offset, int count)
+			{
+				base.Write (buffer, offset, count);
+
+				if (!checkLineEndings || bareCR)
+					return;
+
+				var input = buffer.AsSpan (offset, count);
+
+				while (!input.IsEmpty) {
+					if (pendingCR && input[0] != (byte) '\n') {
+						bareCR = true;
+						return;
+					}
+
+					int index = input.IndexOf ((byte) '\r');
+					pendingCR = index >= 0;
+					if (!pendingCR)
+						break;
+
+					input = input.Slice (index + 1);
+				}
+			}
+
+			public DigitalSignatureCollection CheckSignatures (DigitalSignatureCollection signatures)
+			{
+				// OpenPGP canonical text treats a bare CR as a newline, but MIME does not.
+				if (bareCR || pendingCR) {
+					foreach (var signature in signatures) {
+						if (signature is OpenPgpDigitalSignature pgp && pgp.SignatureType == PgpSignature.CanonicalTextDocument)
+							pgp.Invalidate ();
+					}
+				}
+
+				return signatures;
+			}
+		}
+
 		/// <summary>
 		/// Verify the multipart/signed part.
 		/// </summary>
@@ -778,7 +827,7 @@ namespace MimeKit.Cryptography {
 				signature.Content.DecodeTo (signatureData, cancellationToken);
 				signatureData.Position = 0;
 
-				using (var cleartext = new MemoryBlockStream ()) {
+				using (var cleartext = new SignedContentStream (ctx)) {
 					var writer = new MimeWriter (cleartext, cancellationToken) { VerifyingSignature = true };
 
 					// Note: see rfc2015 or rfc3156, section 5.1
@@ -788,7 +837,8 @@ namespace MimeKit.Cryptography {
 					writer.Write (this[0], options);
 					cleartext.Position = 0;
 
-					return ctx.Verify (cleartext, signatureData, cancellationToken);
+					var signatures = ctx.Verify (cleartext, signatureData, cancellationToken);
+					return cleartext.CheckSignatures (signatures);
 				}
 			}
 		}
@@ -849,7 +899,7 @@ namespace MimeKit.Cryptography {
 				await signature.Content.DecodeToAsync (signatureData, cancellationToken).ConfigureAwait (false);
 				signatureData.Position = 0;
 
-				using (var cleartext = new MemoryBlockStream ()) {
+				using (var cleartext = new SignedContentStream (ctx)) {
 					var writer = new MimeWriter (cleartext, cancellationToken) { VerifyingSignature = true };
 
 					// Note: see rfc2015 or rfc3156, section 5.1
@@ -859,7 +909,8 @@ namespace MimeKit.Cryptography {
 					await writer.WriteAsync (this[0], options).ConfigureAwait (false);
 					cleartext.Position = 0;
 
-					return await ctx.VerifyAsync (cleartext, signatureData, cancellationToken).ConfigureAwait (false);
+					var signatures = await ctx.VerifyAsync (cleartext, signatureData, cancellationToken).ConfigureAwait (false);
+					return cleartext.CheckSignatures (signatures);
 				}
 			}
 		}
