@@ -956,6 +956,25 @@ namespace UnitTests.Text {
 			Assert.That (converter.Convert (input), Is.EqualTo (input), "Wrapper retained");
 		}
 
+		[TestCase ("<svg><foreignObject>", "<noscript>")]
+		[TestCase ("<math><mtext>", "<noscript><noscript>")]
+		public void TestUnwrapNoScriptPreservesBogusCDataComment (string start, string wrappers)
+		{
+			var input = start + wrappers + "<![CDATA[x><b>text</b>";
+			var converter = new HtmlToHtml ();
+			var output = converter.Convert (input);
+
+			Assert.That (output, Is.EqualTo (start + "</[CDATA[x><b>text</b>"));
+			Assert.That (converter.Convert (output), Is.EqualTo (output), "Convert again");
+
+			converter.NoScriptHandling = HtmlNoScriptHandling.ScriptingDisabled;
+			Assert.That (converter.Convert (input), Is.EqualTo (input), "Wrapper retained");
+
+			converter.NoScriptHandling = HtmlNoScriptHandling.Unwrap;
+			converter.FilterComments = true;
+			Assert.That (converter.Convert (output), Is.EqualTo (start + "<b>text</b>"), "Filter only the comment");
+		}
+
 		[TestCase ("<span><a>text</span><svg><a>link</a></a></svg>", "<span><a>text</span><svg><a>link</a></svg>")]
 		[TestCase ("<div><em>text</div><math></em><mi>x</mi></math>", "<div><em>text</div><math><mi>x</mi></math>")]
 		public void TestForeignEndTagAfterImplicitClosure (string input, string expected)

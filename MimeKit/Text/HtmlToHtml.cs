@@ -587,8 +587,16 @@ namespace MimeKit.Text {
 							htmlWriter.WriteText (((HtmlDataToken) token).DataSpan);
 						break;
 					case HtmlTokenKind.Comment:
-						if (!FilterComments && !stack.SuppressContent)
-							htmlWriter.WriteToken (token);
+						if (!FilterComments && !stack.SuppressContent) {
+							var comment = (HtmlCommentToken) token;
+
+							// After unwrapping noscript, use </[CDATA[ to keep the bogus comment
+							// from starting a CDATA section that consumes subsequent markup.
+							if (comment.IsBangComment && comment.Comment.StartsWith ("[CDATA[", StringComparison.Ordinal) && treeConstruction.IsInForeignContentOnReparse)
+								comment.IsBangComment = false;
+
+							htmlWriter.WriteToken (comment);
+						}
 						break;
 					case HtmlTokenKind.DocType:
 						if (!fragment && !stack.SuppressContent)

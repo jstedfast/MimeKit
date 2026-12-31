@@ -330,6 +330,19 @@ namespace MimeKit.Text {
 			get { return stack.Count > 0 && stack[stack.Count - 1].Namespace != HtmlNamespace.Html; }
 		}
 
+		internal bool IsInForeignContentOnReparse {
+			get {
+				// Omitted noscript wrappers leave their SVG or MathML parent current.
+				// Consecutive wrappers share one stack entry.
+				int index = stack.Top;
+
+				if (UnwrapNoScript && stack.IsTopHtml (HtmlTagId.NoScript))
+					index--;
+
+				return index >= 0 && stack[index].Namespace != HtmlNamespace.Html;
+			}
+		}
+
 		/// <summary>
 		/// Get whether an HTML <c>&lt;noscript&gt;</c> element is open.
 		/// </summary>
@@ -1289,14 +1302,7 @@ namespace MimeKit.Text {
 			if (poppedThrough || tracker != null || EndTagDisposition != TagDisposition.Normal || !id.IsFormattingElement ())
 				return false;
 
-			// On reparse, omitted noscript wrappers leave their SVG or MathML parent current.
-			// Consecutive wrappers share one stack entry.
-			int index = stack.Top;
-
-			if (UnwrapNoScript && stack.IsTopHtml (HtmlTagId.NoScript))
-				index--;
-
-			return index >= 0 && stack[index].Namespace != HtmlNamespace.Html;
+			return IsInForeignContentOnReparse;
 		}
 
 		/// <summary>

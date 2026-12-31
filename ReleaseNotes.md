@@ -20,6 +20,8 @@
 
 ### Bug Fixes
 
+* Fixed `HtmlToHtml` turning a bogus comment into a CDATA section that hid
+  subsequent tags when unwrapping `noscript` inside SVG or MathML. (issue #1319)
 * Fixed an `ArgumentOutOfRangeException` when folding a long word after a
   long URL in a mailing list header such as `List-Unsubscribe`.
 * Fixed `HtmlToHtml` writing extra formatting end tags when unwrapping `noscript`
