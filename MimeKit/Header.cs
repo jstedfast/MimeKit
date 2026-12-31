@@ -1060,6 +1060,12 @@ namespace MimeKit {
 				int remaining = word.Length;
 				int index = 0;
 
+				// An unbroken URL can leave no room for a space and the first character.
+				if (lineLength >= format.MaxLineLength - 1) {
+					builder.Append (format.NewLine);
+					lineLength = 0;
+				}
+
 				do {
 					int wordLength = Math.Min (remaining, format.MaxLineLength - (lineLength + 1));
 

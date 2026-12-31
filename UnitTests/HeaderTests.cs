@@ -1096,6 +1096,18 @@ namespace UnitTests {
 		}
 
 		[Test]
+		public void TestEncodeListCommandHeaderWithLongWordAfterLongUrl ()
+		{
+			var length = FormatOptions.Default.MaxLineLength;
+			var url = "<https://example.org/" + new string ('a', length) + ">";
+			var word = new string ('b', length - 1);
+			var newline = FormatOptions.Default.NewLine;
+			var header = new Header (HeaderId.ListUnsubscribe, url + ", " + word + "end");
+
+			Assert.That (Encoding.UTF8.GetString (header.RawValue), Is.EqualTo ($"{newline} {url},{newline} {word}{newline} end{newline}"));
+		}
+
+		[Test]
 		public void TestEncodeListCommandHeaderWithOnlyWhiteSpace ()
 		{
 			var header = new Header (HeaderId.ListHelp, "   ");

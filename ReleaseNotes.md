@@ -19,6 +19,8 @@
 
 ### Bug Fixes
 
+* Fixed an `ArgumentOutOfRangeException` when folding a long word after a
+  long URL in a mailing list header such as `List-Unsubscribe`.
 * Fixed `HtmlToHtml` writing extra formatting end tags when unwrapping `noscript`
   inside SVG or MathML, which could change the output on a second conversion. (issue #1318)
 * Fixed `HtmlToHtml` ignoring `SuppressInnerContent` for `<frameset/>` tags,
