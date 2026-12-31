@@ -4,8 +4,9 @@
 
 ### Security Fixes
 
-* Fixed PGP/MIME verification accepting canonical text signatures when the signed
-  MIME entity contains bare carriage returns. These signatures now verify as invalid.
+* PGP/MIME canonical text signatures now verify as invalid when the signed MIME
+  entity contains bare carriage returns. This applies to `multipart/signed` messages
+  and to signatures embedded in encrypted OpenPGP messages.
 * `OpenPgpContext` now generates binary document signatures for both detached
   signing and signing with encryption, preserving the exact bytes of the signed data.
 * Fixed header injection when international address serialization preserved line breaks

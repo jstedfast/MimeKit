@@ -979,6 +979,72 @@ namespace UnitTests.Cryptography {
 			AssertSignedLineEndings (await signed.VerifyAsync (ctx), valid);
 		}
 
+		const string PlainTextHeader = "Content-Type: text/plain";
+		static readonly string SplitLiteral = (PlainTextHeader + "\r\n\r\n").PadRight (4095, 'x') + "\r";
+		static readonly object[] EncryptedLineEndingCases = {
+			new object[] { PlainTextHeader + "\r\n\r\nfirst\r\nsecond", PgpSignature.CanonicalTextDocument, false, true },
+			new object[] { PlainTextHeader + "\r\r\nfirst\r\n\r\nsecond", PgpSignature.CanonicalTextDocument, false, false },
+			new object[] { PlainTextHeader + "\r\n\r\nfirst\r", PgpSignature.CanonicalTextDocument, true, false },
+			new object[] { SplitLiteral + "\nsecond", PgpSignature.CanonicalTextDocument, true, true },
+			new object[] { SplitLiteral + "second", PgpSignature.CanonicalTextDocument, true, false },
+			new object[] { PlainTextHeader + "\r\n\r\nfirst\rsecond", PgpSignature.BinaryDocument, true, true }
+		};
+
+		static byte[] CreateSignedEncryptedMessage (DummyOpenPgpContext ctx, string text, int type, bool onePass)
+		{
+			var self = new MailboxAddress ("", "mimekit@example.com");
+			var signer = CreateInlineSigner (ctx.GetSigningKey (self), type);
+			var bytes = Encoding.ASCII.GetBytes (text);
+			using var packets = new MemoryStream ();
+
+			if (onePass)
+				signer.GenerateOnePassVersion (false).Encode (packets);
+
+			signer.Update (type == PgpSignature.CanonicalTextDocument ? Encoding.ASCII.GetBytes (text.ReplaceLineEndings ("\r\n")) : bytes);
+			if (!onePass)
+				signer.Generate ().Encode (packets);
+
+			var literal = new PgpLiteralDataGenerator ();
+			using (var data = literal.Open (packets, PgpLiteralData.Binary, "", bytes.Length, DateTime.UtcNow))
+				data.Write (bytes);
+
+			if (onePass)
+				signer.Generate ().Encode (packets);
+
+			var generator = new PgpEncryptedDataGenerator (SymmetricKeyAlgorithmTag.Aes256, true);
+			generator.AddMethod (ctx.GetPublicKeys (new[] { self })[0]);
+			using var encrypted = new MemoryStream ();
+			using (var armor = new ArmoredOutputStream (encrypted, false))
+			using (var stream = generator.Open (armor, packets.Length))
+				packets.WriteTo (stream);
+			return encrypted.ToArray ();
+		}
+
+		[TestCaseSource (nameof (EncryptedLineEndingCases))]
+		public void TestDecryptEmbeddedSignatureLineEndings (string text, int type, bool onePass, bool valid)
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			var encrypted = CreateSignedEncryptedMessage (ctx, text, type, onePass);
+			using var entity = ctx.Decrypt (new MemoryStream (encrypted), out var signatures);
+			Assert.That (signatures.Single ().Verify (), Is.EqualTo (valid));
+
+			using var output = new MemoryStream ();
+			signatures = ctx.DecryptTo (new MemoryStream (encrypted), output);
+			Assert.That (output.ToArray (), Is.EqualTo (Encoding.ASCII.GetBytes (text)));
+			Assert.That (signatures.Single ().Verify (), Is.EqualTo (valid));
+		}
+
+		[TestCaseSource (nameof (EncryptedLineEndingCases))]
+		public async Task TestDecryptEmbeddedSignatureLineEndingsAsync (string text, int type, bool onePass, bool valid)
+		{
+			using var ctx = new DummyOpenPgpContext { AutoKeyRetrieve = false };
+			var encrypted = CreateSignedEncryptedMessage (ctx, text, type, onePass);
+			using var output = new MemoryStream ();
+			var signatures = await ctx.DecryptToAsync (new MemoryStream (encrypted), output);
+			Assert.That (output.ToArray (), Is.EqualTo (Encoding.ASCII.GetBytes (text)));
+			Assert.That (signatures.Single ().Verify (), Is.EqualTo (valid));
+		}
+
 		[Test]
 		public void TestMultipartSignedVerifyExceptions ()
 		{

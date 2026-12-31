@@ -725,49 +725,25 @@ namespace MimeKit.Cryptography {
 		sealed class SignedContentStream : MemoryBlockStream
 		{
 			readonly bool checkLineEndings;
-			bool bareCR, pendingCR;
+			OpenPgpLineEndings lineEndings;
 
 			public SignedContentStream (CryptographyContext ctx)
 			{
 				checkLineEndings = ctx is OpenPgpContext;
 			}
 
-			// MemoryBlockStream.WriteAsync also calls Write. A CRLF can span two writes.
+			// MemoryBlockStream.WriteAsync also calls Write.
 			public override void Write (byte[] buffer, int offset, int count)
 			{
 				base.Write (buffer, offset, count);
 
-				if (!checkLineEndings || bareCR)
-					return;
-
-				var input = buffer.AsSpan (offset, count);
-
-				while (!input.IsEmpty) {
-					if (pendingCR && input[0] != (byte) '\n') {
-						bareCR = true;
-						return;
-					}
-
-					int index = input.IndexOf ((byte) '\r');
-					pendingCR = index >= 0;
-					if (!pendingCR)
-						break;
-
-					input = input.Slice (index + 1);
-				}
+				if (checkLineEndings)
+					lineEndings.Update (buffer.AsSpan (offset, count));
 			}
 
 			public DigitalSignatureCollection CheckSignatures (DigitalSignatureCollection signatures)
 			{
-				// OpenPGP canonical text treats a bare CR as a newline, but MIME does not.
-				if (bareCR || pendingCR) {
-					foreach (var signature in signatures) {
-						if (signature is OpenPgpDigitalSignature pgp && pgp.SignatureType == PgpSignature.CanonicalTextDocument)
-							pgp.Invalidate ();
-					}
-				}
-
-				return signatures;
+				return lineEndings.CheckSignatures (signatures);
 			}
 		}
 

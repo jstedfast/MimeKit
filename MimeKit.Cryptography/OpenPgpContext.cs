@@ -2676,6 +2676,7 @@ namespace MimeKit.Cryptography {
 			using var armored = OpenArmoredInput (encryptedData, decryptedData);
 			var decrypted = OpenEncryptedData (ReadEncryptedDataList (armored), cancellationToken);
 			var factory = new PgpObjectFactory (decrypted.Plaintext);
+			var lineEndings = new OpenPgpLineEndings ();
 			List<IDigitalSignature>? onepassList = null;
 			PgpSignatureList? signatureList = null;
 			var position = decryptedData.Position;
@@ -2707,6 +2708,7 @@ namespace MimeKit.Cryptography {
 							if (onepassList != null)
 								UpdateOnePassSignatures (onepassList, buf, nread);
 
+							lineEndings.Update (buf.AsSpan (0, nread));
 							decryptedData.Write (buf, 0, nread);
 							nwritten += nread;
 						}
@@ -2724,14 +2726,14 @@ namespace MimeKit.Cryptography {
 				return null;
 
 			if (onepassList != null && signatureList.Count == onepassList.Count)
-				return CompleteOnePassSignatures (onepassList, signatureList);
+				return lineEndings.CheckSignatures (CompleteOnePassSignatures (onepassList, signatureList));
 
 			decryptedData.Position = position;
 
 			var signatures = GetDigitalSignatures (signatureList, decryptedData, cancellationToken);
 			decryptedData.Position = decryptedData.Length;
 
-			return signatures;
+			return lineEndings.CheckSignatures (signatures);
 		}
 
 		/// <summary>
@@ -2774,6 +2776,7 @@ namespace MimeKit.Cryptography {
 			using var armored = OpenArmoredInput (encryptedData, decryptedData);
 			var decrypted = await OpenEncryptedDataAsync (ReadEncryptedDataList (armored), cancellationToken).ConfigureAwait (false);
 			var factory = new PgpObjectFactory (decrypted.Plaintext);
+			var lineEndings = new OpenPgpLineEndings ();
 			List<IDigitalSignature>? onepassList = null;
 			PgpSignatureList? signatureList = null;
 			var position = decryptedData.Position;
@@ -2805,6 +2808,7 @@ namespace MimeKit.Cryptography {
 							if (onepassList != null)
 								UpdateOnePassSignatures (onepassList, buf, nread);
 
+							lineEndings.Update (buf.AsSpan (0, nread));
 							await decryptedData.WriteAsync (buf, 0, nread, cancellationToken).ConfigureAwait (false);
 							nwritten += nread;
 						}
@@ -2822,14 +2826,14 @@ namespace MimeKit.Cryptography {
 				return null;
 
 			if (onepassList != null && signatureList.Count == onepassList.Count)
-				return CompleteOnePassSignatures (onepassList, signatureList);
+				return lineEndings.CheckSignatures (CompleteOnePassSignatures (onepassList, signatureList));
 
 			decryptedData.Position = position;
 
 			var signatures = await GetDigitalSignaturesAsync (signatureList, decryptedData, cancellationToken).ConfigureAwait (false);
 			decryptedData.Position = decryptedData.Length;
 
-			return signatures;
+			return lineEndings.CheckSignatures (signatures);
 		}
 
 		/// <summary>
