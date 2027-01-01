@@ -6,6 +6,7 @@ updates:
     directories:
       - "/MimeKit"
       - "/MimeKit.Cryptography"
+    open-pull-requests-limit: 0
     schedule:
       interval: "weekly"
       day: "monday"
