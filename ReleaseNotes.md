@@ -20,6 +20,9 @@
 
 ### Bug Fixes
 
+* Updated `SmtpUtf8AddressValidator` for draft-ietf-mailmaint-smtputf8-syntax-08.
+  Local-parts no longer need to be in Unicode Normalization Form C (NFC).
+  Unicode domain labels still require NFC, including those decoded by `DecodeIdn`.
 * Fixed `HtmlToHtml` turning a bogus comment into a CDATA section that hid
   subsequent tags when unwrapping `noscript` inside SVG or MathML. (issue #1319)
 * Fixed an `ArgumentOutOfRangeException` when folding a long word after a

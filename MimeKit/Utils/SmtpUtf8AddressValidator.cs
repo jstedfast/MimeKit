@@ -36,8 +36,8 @@ namespace MimeKit.Utils {
 	/// <para>Validates SMTP mailbox syntax and applies the additional address restrictions in
 	/// <a href="https://datatracker.ietf.org/doc/draft-ietf-mailmaint-smtputf8-syntax/">draft-ietf-mailmaint-smtputf8-syntax</a>,
 	/// which aims to reduce the risk of confusing or deceptive rendering of internationalized email addresses.</para>
-	/// <para>The draft's restrictions apply to addresses generated in message headers, not to SMTP envelope
-	/// addresses in general. In particular,
+	/// <para>The draft proposes additional restrictions on both SMTP envelope and message header addresses.
+	/// These are stricter than the current SMTPUTF8 standard. In particular,
 	/// <a href="https://www.rfc-editor.org/rfc/rfc6531#section-3.2">rfc6531</a> permits domain names in
 	/// <c>MAIL FROM</c> and <c>RCPT TO</c> addresses to use either A-labels or U-labels. Rejection by this
 	/// validator does not necessarily mean that an address is invalid for an SMTPUTF8 transaction.</para>
@@ -51,8 +51,8 @@ namespace MimeKit.Utils {
 	/// <a href="https://www.rfc-editor.org/rfc/rfc8264">rfc8264</a>, including the contextual rules for
 	/// CONTEXTJ and CONTEXTO code points defined in
 	/// <a href="https://www.rfc-editor.org/rfc/rfc5892#appendix-A">rfc5892</a>.</item>
-	/// <item>The address is in Unicode Normalization Form C (NFC) as defined by
-	/// <a href="https://www.unicode.org/reports/tr15/">Unicode Standard Annex #15</a>.</item>
+	/// <item>Unicode domain labels are in Normalization Form C (NFC) as required by
+	/// <a href="https://www.rfc-editor.org/rfc/rfc5890#section-2.3.2.1">rfc5890</a>.</item>
 	/// <item>The code points belong to no more than one non-ASCII script, where code points in the
 	/// <c>Common</c> and <c>Inherited</c> scripts do not count toward that limit. <c>Han</c>, <c>Hiragana</c>
 	/// and <c>Katakana</c> count as a single script (as used in Japanese), as do <c>Han</c> and <c>Hangul</c>,
@@ -65,8 +65,8 @@ namespace MimeKit.Utils {
 	/// <para>The length limits
 	/// defined in rfc5321 are only enforced when <see cref="SmtpUtf8AddressValidationOptions.EnforceLengthLimits"/>
 	/// is specified.</para>
-	/// <para>Validation does not modify or normalize the supplied address. The draft does not require receivers
-	/// to reject, alter or normalize nonconforming addresses in received or stored messages. Applications can
+	/// <para>Validation does not modify or normalize the supplied address. The draft recommends NFC when
+	/// comparing addresses but does not require the local-part to be in NFC. Applications can
 	/// use this validator to check addresses before generating message headers or to warn users when displaying
 	/// existing addresses; parsing and serialization do not automatically enforce these restrictions.</para>
 	/// <para>This validator has two primary uses:</para>
@@ -111,7 +111,7 @@ namespace MimeKit.Utils {
 		/// </summary>
 		/// <remarks>
 		/// <para>Checks whether an <c>addr-spec</c> (such as <c>user@example.com</c>) satisfies the syntax and
-		/// header-address restrictions described by <see cref="SmtpUtf8AddressValidator"/>.</para>
+		/// address restrictions described by <see cref="SmtpUtf8AddressValidator"/>.</para>
 		/// <para>The address must not include a display name, angle brackets, comments, or folding whitespace.</para>
 		/// </remarks>
 		/// <returns><see langword="true" /> if the address is valid; otherwise, <see langword="false" />.</returns>
@@ -129,7 +129,7 @@ namespace MimeKit.Utils {
 		/// </summary>
 		/// <remarks>
 		/// <para>Checks whether an <c>addr-spec</c> (such as <c>user@example.com</c>) satisfies the syntax and
-		/// header-address restrictions described by <see cref="SmtpUtf8AddressValidator"/>, using the specified options.</para>
+		/// address restrictions described by <see cref="SmtpUtf8AddressValidator"/>, using the specified options.</para>
 		/// <para>The address must not include a display name, angle brackets, comments, or folding whitespace.</para>
 		/// </remarks>
 		/// <returns><see langword="true" /> if the address is valid; otherwise, <see langword="false" />.</returns>
@@ -148,7 +148,7 @@ namespace MimeKit.Utils {
 		/// </summary>
 		/// <remarks>
 		/// <para>Checks whether the <see cref="MailboxAddress.Address"/> of the mailbox satisfies the syntax and
-		/// header-address restrictions described by <see cref="SmtpUtf8AddressValidator"/>.
+		/// address restrictions described by <see cref="SmtpUtf8AddressValidator"/>.
 		/// The display name and the route of the mailbox are not validated.</para>
 		/// <note type="note">The address is validated exactly as it was parsed or set, so an IDN-encoded domain (such as
 		/// <c>xn--gr-zia.example.com</c>) is rejected with <see cref="SmtpUtf8AddressError.ALabel"/> unless
@@ -170,7 +170,7 @@ namespace MimeKit.Utils {
 		/// </summary>
 		/// <remarks>
 		/// <para>Checks whether the <see cref="MailboxAddress.Address"/> of the mailbox satisfies the syntax and
-		/// header-address restrictions described by <see cref="SmtpUtf8AddressValidator"/>,
+		/// address restrictions described by <see cref="SmtpUtf8AddressValidator"/>,
 		/// using the specified options. The display name and the route of the mailbox are not validated.</para>
 		/// <note type="note">The address is validated exactly as it was parsed or set, so an IDN-encoded domain (such as
 		/// <c>xn--gr-zia.example.com</c>) is rejected with <see cref="SmtpUtf8AddressError.ALabel"/> unless
@@ -193,7 +193,7 @@ namespace MimeKit.Utils {
 		/// </summary>
 		/// <remarks>
 		/// <para>Validates an <c>addr-spec</c> (such as <c>user@example.com</c>) against the syntax and
-		/// header-address restrictions described by <see cref="SmtpUtf8AddressValidator"/>.</para>
+		/// address restrictions described by <see cref="SmtpUtf8AddressValidator"/>.</para>
 		/// <para>The address must not include a display name, angle brackets, comments, or folding whitespace.</para>
 		/// </remarks>
 		/// <returns><see langword="true" /> if the address is valid; otherwise, <see langword="false" />.</returns>
@@ -212,7 +212,7 @@ namespace MimeKit.Utils {
 		/// </summary>
 		/// <remarks>
 		/// <para>Validates an <c>addr-spec</c> (such as <c>user@example.com</c>) against the syntax and
-		/// header-address restrictions described by <see cref="SmtpUtf8AddressValidator"/>, using the specified options.</para>
+		/// address restrictions described by <see cref="SmtpUtf8AddressValidator"/>, using the specified options.</para>
 		/// <para>The address must not include a display name, angle brackets, comments, or folding whitespace.</para>
 		/// </remarks>
 		/// <returns><see langword="true" /> if the address is valid; otherwise, <see langword="false" />.</returns>
@@ -237,7 +237,7 @@ namespace MimeKit.Utils {
 		/// </summary>
 		/// <remarks>
 		/// <para>Validates the <see cref="MailboxAddress.Address"/> of the mailbox against the syntax and
-		/// header-address restrictions described by <see cref="SmtpUtf8AddressValidator"/>.
+		/// address restrictions described by <see cref="SmtpUtf8AddressValidator"/>.
 		/// The display name and the route of the mailbox are not validated.</para>
 		/// <note type="note">The address is validated exactly as it was parsed or set, so an IDN-encoded domain (such as
 		/// <c>xn--gr-zia.example.com</c>) is rejected with <see cref="SmtpUtf8AddressError.ALabel"/> unless
@@ -260,7 +260,7 @@ namespace MimeKit.Utils {
 		/// </summary>
 		/// <remarks>
 		/// <para>Validates the <see cref="MailboxAddress.Address"/> of the mailbox against the syntax and
-		/// header-address restrictions described by <see cref="SmtpUtf8AddressValidator"/>,
+		/// address restrictions described by <see cref="SmtpUtf8AddressValidator"/>,
 		/// using the specified options. The display name and the route of the mailbox are not validated.</para>
 		/// <note type="note">The address is validated exactly as it was parsed or set, so an IDN-encoded domain (such as
 		/// <c>xn--gr-zia.example.com</c>) is rejected with <see cref="SmtpUtf8AddressError.ALabel"/> unless
@@ -695,7 +695,7 @@ namespace MimeKit.Utils {
 			bool hasExtendedArabicIndicDigits = false;
 			bool hasArabicIndicDigits = false;
 			bool hasContextRules = false;
-			bool checkNormalization = false;
+			bool checkDomainNormalization = false;
 			bool mixedScripts = false;
 			int index = 0;
 
@@ -733,8 +733,8 @@ namespace MimeKit.Utils {
 					if (precis != PrecisClass.PValid)
 						hasContextRules = true;
 
-					if (codePoint >= UnicodeNormalization.FirstNormalizationCodePoint)
-						checkNormalization = true;
+					if (index > domainIndex && codePoint >= UnicodeNormalization.FirstNormalizationCodePoint)
+						checkDomainNormalization = true;
 
 					if (codePoint >= 0x0660 && codePoint <= 0x0669)
 						hasArabicIndicDigits = true;
@@ -783,9 +783,8 @@ namespace MimeKit.Utils {
 					mixedScripts = true;
 			}
 
-			// Note: Every code point that is NFC_Quick_Check=No also has a compatibility decomposition and so has already
-			// been rejected by the PRECIS IdentifierClass, but sequences of code points may still not be normalized.
-			if (checkNormalization && !UnicodeNormalization.IsNormalizationFormC (address))
+			// RFC 5890, Section 2.3.2.1 requires NFC for U-labels, not for the local-part.
+			if (checkDomainNormalization && !UnicodeNormalization.IsNormalizationFormC (address.Slice (domainIndex)))
 				return SmtpUtf8AddressError.NotNormalized;
 
 			if (hasContextRules) {

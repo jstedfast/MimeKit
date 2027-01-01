@@ -38,8 +38,8 @@ namespace MimeKit.Utils {
 	{
 		/// <summary>
 		/// Validate the address exactly as written. An atom in the local-part or a domain label that begins with
-		/// <c>xn--</c> is rejected with <see cref="SmtpUtf8AddressError.ALabel"/> under the draft's header-address
-		/// restrictions, even though SMTP permits A-labels in domain names.
+		/// <c>xn--</c> is rejected with <see cref="SmtpUtf8AddressError.ALabel"/> under the draft's restrictions,
+		/// even though SMTP permits A-labels in domain names.
 		/// </summary>
 		None = 0,
 
@@ -49,8 +49,7 @@ namespace MimeKit.Utils {
 		/// this option useful for checking whether an address that will be displayed to a user (in its decoded
 		/// form) might be an attempt to spoof another address.</para>
 		/// <para>Decoding is only performed for validation; the supplied string or <see cref="MailboxAddress"/>
-		/// is not modified. Success validates the decoded form, not the original A-label form for use in message headers
-		/// under the draft's restrictions.</para>
+		/// is not modified. Success validates the decoded form, not the original A-label form.</para>
 		/// <para>A-labels are decoded using MimeKit's own implementation of the Punycode algorithm described in
 		/// <a href="https://www.rfc-editor.org/rfc/rfc3492">rfc3492</a> rather than
 		/// <see cref="System.Globalization.IdnMapping"/>, so the results are the same on every platform and
